@@ -203,6 +203,16 @@ export const Header: React.FC<HeaderProps> = ({
           >
             About Me
           </button>
+          <button
+            onClick={() => setActiveTab('hire')}
+            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'hire'
+                ? 'bg-emerald-600 text-white shadow-md font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }`}
+          >
+            Contact Me
+          </button>
         </div>
 
         {/* Right Tools & Actions Toolbar */}

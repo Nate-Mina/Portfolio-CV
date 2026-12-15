@@ -20,11 +20,36 @@ import {
   UserCheck,
   ArrowRight,
   Globe,
+  FileSpreadsheet,
+  ListTodo,
+  Calendar,
+  Clock,
+  Link2,
+  Eye,
+  LogOut,
+  CheckSquare,
+  Users,
 } from 'lucide-react';
 import { JekyllTheme, PortfolioTabId } from '../types';
 import { profileData } from '../data/profileData';
 import { useToast } from '../context/ToastContext';
 import { handleImageError } from '../utils/imageUtils';
+import { User } from 'firebase/auth';
+import {
+  initAuth,
+  googleSignIn,
+  logout as googleLogout,
+  listGoogleTasks,
+  completeGoogleTask,
+  listGoogleFormResponses,
+  loadOrLinkFormConfig,
+  executeWorkspaceIntake,
+  GoogleTaskItem,
+  GoogleFormResponseSummary,
+  WorkspaceExecutionReport,
+} from '../services/googleWorkspace';
+import { fetchFormConfig, FormConfigRecord } from '../services/consultationStore';
+import { WorkspaceConfirmModal, GoogleSignInButton } from './WorkspaceConfirmModal';
 
 export type HireInquiryType = 'employer' | 'contract' | 'portfolio_build';
 
@@ -69,7 +94,7 @@ export const HireMePage: React.FC<HireMePageProps> = ({
   initialInquiryType = 'contract',
   onNavigateTab,
 }) => {
-  const { showSuccess, showError } = useToast();
+  const { showSuccess, showWarning, showError } = useToast();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -78,13 +103,33 @@ export const HireMePage: React.FC<HireMePageProps> = ({
   const [organization, setOrganization] = useState('');
   const [inquiryType, setInquiryType] = useState<HireInquiryType>(initialInquiryType);
   const [budgetOrTimeline, setBudgetOrTimeline] = useState('');
+  const [preferredDateTime, setPreferredDateTime] = useState('');
   const [message, setMessage] = useState('');
 
+  // Google Workspace State
+  const [user, setUser] = useState<User | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [formConfig, setFormConfig] = useState<FormConfigRecord | null>(null);
+  const [creatingForm, setCreatingForm] = useState(false);
+  const [showLinkFormBox, setShowLinkFormBox] = useState(false);
+  const [pasteFormInput, setPasteFormInput] = useState('');
+  const [linkingForm, setLinkingForm] = useState(false);
+  const [tasks, setTasks] = useState<GoogleTaskItem[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+  const [showTasksModal, setShowTasksModal] = useState(false);
+  const [showResponsesModal, setShowResponsesModal] = useState(false);
+  const [formResponses, setFormResponses] = useState<GoogleFormResponseSummary[]>([]);
+  const [loadingResponses, setLoadingResponses] = useState(false);
+
+  // Explicit Confirmation & Submission State
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submittedData, setSubmittedData] = useState<{
     mailtoUrl: string;
     plainText: string;
     emailDispatched: boolean;
+    report?: WorkspaceExecutionReport;
   } | null>(null);
   const [copiedEmailText, setCopiedEmailText] = useState(false);
 
@@ -92,23 +137,172 @@ export const HireMePage: React.FC<HireMePageProps> = ({
     setInquiryType(initialInquiryType);
   }, [initialInquiryType]);
 
-  const buildEmailPayload = () => {
-    const selectedOption = INQUIRY_OPTIONS.find((opt) => opt.id === inquiryType);
-    const typeLabel = selectedOption ? selectedOption.title : inquiryType;
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (currentUser, token) => {
+        setUser(currentUser);
+        setAuthToken(token);
+        fetchTasks(token);
+        fetchFormConfig(currentUser.uid, 'hire_me')
+          .then((cfg) => setFormConfig(cfg))
+          .catch(() => {});
+      },
+      () => {
+        setUser(null);
+        setAuthToken(null);
+        setTasks([]);
+        setFormConfig(null);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
 
-    const subject = `[Hire Nate: ${typeLabel}] Inquiry from ${name} (${location})`;
+  const fetchTasks = async (token: string) => {
+    setLoadingTasks(true);
+    try {
+      const items = await listGoogleTasks(token);
+      setTasks(items);
+    } catch {
+      // Non-blocking
+    } finally {
+      setLoadingTasks(false);
+    }
+  };
+
+  const handleLogin = async () => {
+    setIsLoggingIn(true);
+    try {
+      const res = await googleSignIn();
+      if (res) {
+        setUser(res.user);
+        setAuthToken(res.accessToken);
+        fetchTasks(res.accessToken);
+        fetchFormConfig(res.user.uid, 'hire_me')
+          .then((cfg) => setFormConfig(cfg))
+          .catch(() => {});
+        showSuccess(
+          'Connected to Google Workspace',
+          `Signed in as ${res.user.displayName || res.user.email}. Forms, Gmail, Tasks, Calendar & Contacts ready.`
+        );
+      } else {
+        showWarning('Sign-In Cancelled', 'Google sign-in popup was closed before completion.');
+      }
+    } catch (err: any) {
+      showError('Google Sign-In Failed', err?.message || 'Unable to sign in with Google.');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await googleLogout();
+    setUser(null);
+    setAuthToken(null);
+    setTasks([]);
+    setFormConfig(null);
+    showSuccess('Signed Out', 'Disconnected from Google Workspace.');
+  };
+
+  const handleCompleteTask = async (taskId: string) => {
+    if (!authToken) return;
+    const ok = await completeGoogleTask(authToken, taskId);
+    if (ok) {
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: 'completed' } : t)));
+      showSuccess('Task Completed', 'Google Task marked as resolved.');
+    }
+  };
+
+  const handleCreateGoogleForm = async () => {
+    if (!authToken || !user) {
+      showWarning('Google Sign-In Required', 'Sign in with Google first to create or link a form.');
+      return;
+    }
+    setCreatingForm(true);
+    try {
+      const saved = await loadOrLinkFormConfig({
+        user,
+        accessToken: authToken,
+        scope: 'hire_me',
+        autoCreate: true,
+      });
+      if (saved) {
+        setFormConfig(saved);
+        showSuccess(
+          'Contact & Hire Google Form Created!',
+          'Form saved in Google Drive and connected for Hire Me & Contact Me responses.'
+        );
+      }
+    } catch (err: any) {
+      showError('Google Form Error', err?.message || 'Unable to create Google Form.');
+    } finally {
+      setCreatingForm(false);
+    }
+  };
+
+  const handleLinkExistingForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !user) {
+      showWarning('Google Sign-In Required', 'Sign in with Google first.');
+      return;
+    }
+    if (!pasteFormInput.trim()) return;
+    setLinkingForm(true);
+    try {
+      const saved = await loadOrLinkFormConfig({
+        user,
+        accessToken: authToken,
+        scope: 'hire_me',
+        urlOrId: pasteFormInput.trim(),
+      });
+      if (saved) {
+        setFormConfig(saved);
+        setPasteFormInput('');
+        setShowLinkFormBox(false);
+        showSuccess('Existing Google Form Linked', `Connected "${saved.title}".`);
+      }
+    } catch (err: any) {
+      showError('Link Form Failed', err?.message || 'Invalid Google Form link or ID.');
+    } finally {
+      setLinkingForm(false);
+    }
+  };
+
+  const handleOpenResponses = async () => {
+    if (!authToken || !formConfig?.formId) {
+      showWarning('No Linked Form', 'Create or link a Google Form first.');
+      return;
+    }
+    setShowResponsesModal(true);
+    setLoadingResponses(true);
+    try {
+      const rows = await listGoogleFormResponses(authToken, formConfig.formId);
+      setFormResponses(rows);
+    } finally {
+      setLoadingResponses(false);
+    }
+  };
+
+  const selectedOption = INQUIRY_OPTIONS.find((opt) => opt.id === inquiryType);
+  const selectedTypeLabel = selectedOption ? selectedOption.title : inquiryType;
+
+  const buildEmailPayload = () => {
+    const formattedSchedule = preferredDateTime
+      ? new Date(preferredDateTime).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+      : '';
+    const subject = `[Contact / Hire Nate: ${selectedTypeLabel}] Inquiry from ${name} (${location})`;
     const bodyLines = [
       `Hi Nate,`,
       ``,
-      `I reached out via the Hire Me page on your portfolio.`,
+      `I reached out via the Contact Me / Hire Me page on your portfolio.`,
       ``,
       `--- Contact & Background ---`,
       `Who I am: ${name}${organization ? ` (${organization})` : ''}`,
       `Email: ${email}`,
       phone ? `Phone: ${phone}` : null,
       `Where I'm from: ${location}`,
-      `Hiring Interest: ${typeLabel}`,
+      `Inquiry Category: ${selectedTypeLabel}`,
       budgetOrTimeline ? `Role / Timeline / Budget: ${budgetOrTimeline}` : null,
+      formattedSchedule ? `Preferred 30-Min Callback / Work Time: ${formattedSchedule}` : null,
       ``,
       `--- Details ---`,
       message.trim() || 'Looking forward to connecting!',
@@ -124,28 +318,56 @@ export const HireMePage: React.FC<HireMePageProps> = ({
     return { mailtoUrl, plainText };
   };
 
-  const triggerMailto = (mailtoUrl: string) => {
-    const anchor = document.createElement('a');
-    anchor.href = mailtoUrl;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !location.trim()) {
       showError('Missing Fields', 'Please enter your name, email address, and where you are from.');
       return;
     }
+    setShowConfirmModal(true);
+  };
 
+  const handleConfirmWorkspaceSubmit = async () => {
+    if (!user || !authToken) return;
     setSubmitting(true);
     const { mailtoUrl, plainText } = buildEmailPayload();
     let emailDispatched = false;
 
     try {
-      const res = await fetch('/api/hire-inquiry', {
+      const report = await executeWorkspaceIntake({
+        user,
+        accessToken: authToken,
+        formConfig,
+        intake: {
+          scope: 'hire_me',
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          location: location.trim(),
+          organization: organization.trim(),
+          category: inquiryType,
+          categoryLabel: selectedTypeLabel,
+          budgetOrTimeline: budgetOrTimeline.trim(),
+          details: message.trim() || 'Looking forward to connecting!',
+          preferredDateTime: preferredDateTime.trim() || undefined,
+          sendDirectEmailToNate: true,
+        },
+      });
+
+      fetchFormConfig(user.uid, 'hire_me')
+        .then((cfg) => {
+          if (cfg) setFormConfig(cfg);
+        })
+        .catch(() => {});
+
+      if (report.taskItem) {
+        setTasks((prev) => [report.taskItem!, ...prev]);
+      }
+
+      emailDispatched = report.gmailAlertSent;
+
+      // Also persist server backup log
+      fetch('/api/hire-inquiry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -158,26 +380,24 @@ export const HireMePage: React.FC<HireMePageProps> = ({
           budgetOrTimeline: budgetOrTimeline.trim(),
           message: message.trim(),
         }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        emailDispatched = Boolean(json?.emailDispatched);
+      }).catch(() => {});
+
+      setSubmittedData({ mailtoUrl, plainText, emailDispatched, report });
+      setShowConfirmModal(false);
+
+      showSuccess(
+        'Contact & Hire Inquiry Synced!',
+        `Saved to Google Forms, Gmail alert sent to ${report.signedInAlertEmail}, follow-up Task created, and contact added under "Customers from form".`
+      );
+
+      if (report.warnings.length > 0) {
+        showWarning('Workspace Sync Notices', report.warnings.join(' | '));
       }
-    } catch {
-      // Static-only fallback still opens the user's email client directly
+    } catch (err: any) {
+      showError('Submission Failed', err?.message || 'Unable to sync inquiry to Google Workspace.');
     } finally {
       setSubmitting(false);
     }
-
-    setSubmittedData({ mailtoUrl, plainText, emailDispatched });
-    triggerMailto(mailtoUrl);
-
-    showSuccess(
-      'Inquiry Prepared!',
-      emailDispatched
-        ? 'Your inquiry was sent directly to Nate and saved.'
-        : 'Your email draft is ready — confirm sending in your mail client or copy the message below.'
-    );
   };
 
   const handleCopyMessage = () => {
@@ -212,7 +432,7 @@ export const HireMePage: React.FC<HireMePageProps> = ({
                 <span>Available for Full-Time, Contract &amp; Custom Portfolio Builds</span>
               </div>
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-mono font-bold text-slate-100 tracking-tight">
-                Hire Nathaniel (Nate) Mina
+                Contact &amp; Hire Nathaniel (Nate) Mina
               </h1>
               <p className="text-xs sm:text-sm font-sans text-slate-300 max-w-2xl leading-relaxed">
                 Mechanical Engineer (RIT B.S.), Systems Architect, CEO of{' '}
@@ -237,6 +457,118 @@ export const HireMePage: React.FC<HireMePageProps> = ({
               <span>NateMina@gmail.com</span>
             </a>
           </div>
+        </div>
+
+        {/* Google Workspace & Forms Sync Control Strip */}
+        <div className="relative z-10 pt-4 border-t border-slate-800/80 flex flex-col gap-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-mono font-bold text-sky-300 flex items-center gap-1.5">
+                <FileSpreadsheet className="w-4 h-4 text-purple-400" />
+                <span>
+                  {user
+                    ? `Google Workspace Connected: ${user.email}`
+                    : 'Sign in with Google to Sync Contact / Hire Form to Google Workspace'}
+                </span>
+              </div>
+              <p className="text-[11px] font-sans text-slate-400">
+                Saves inquiries to Google Forms, dispatches Gmail alerts, logs &ldquo;Reply&rdquo; Tasks, adds &ldquo;Customers from form&rdquo; Contacts, and schedules 30-min Calendar callbacks.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!user ? (
+                <GoogleSignInButton onClick={handleLogin} disabled={isLoggingIn} />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowTasksModal(true)}
+                    className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ListTodo className="w-3.5 h-3.5" />
+                    <span>Tasks ({tasks.filter((t) => t.status === 'needsAction').length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCreateGoogleForm}
+                    disabled={creatingForm}
+                    className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{creatingForm ? 'Creating...' : formConfig ? 'Recreate Form' : 'Auto-Create Form'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkFormBox((v) => !v)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Paste Form Link</span>
+                  </button>
+
+                  {formConfig && (
+                    <button
+                      type="button"
+                      onClick={handleOpenResponses}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Responses</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                    title="Sign out"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {user && showLinkFormBox && (
+            <form
+              onSubmit={handleLinkExistingForm}
+              className="p-3 rounded-2xl bg-slate-950/90 border border-purple-500/30 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center"
+            >
+              <input
+                type="text"
+                value={pasteFormInput}
+                onChange={(e) => setPasteFormInput(e.target.value)}
+                placeholder="Paste existing Google Form URL (https://docs.google.com/forms/d/...) or Form ID"
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={linkingForm}
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-mono text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {linkingForm ? 'Linking...' : 'Save Linked Form'}
+              </button>
+            </form>
+          )}
+
+          {formConfig?.responderUri && (
+            <div className="px-3.5 py-2 rounded-xl bg-purple-500/10 border border-purple-500/25 text-xs font-mono text-purple-200 flex flex-wrap items-center justify-between gap-2">
+              <span>Linked Google Form: <strong>{formConfig.title}</strong></span>
+              <a
+                href={formConfig.responderUri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-white flex items-center gap-1 font-bold"
+              >
+                <span>Open Form</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
         </div>
       </div>
 
@@ -408,17 +740,43 @@ export const HireMePage: React.FC<HireMePageProps> = ({
                   <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <h3 className="text-base font-mono font-bold text-emerald-300">
-                      {submittedData.emailDispatched
-                        ? 'Email Sent & Inquiry Recorded!'
-                        : 'Inquiry Saved & Email Ready to Send!'}
+                      Inquiry Synced to Google Workspace!
                     </h3>
                     <p className="text-xs font-sans text-slate-300 leading-relaxed">
-                      {submittedData.emailDispatched
-                        ? 'Your message was emailed directly to Nate and saved on the server. Your mail client was also opened if you want a local copy.'
-                        : 'Your inquiry has been logged and your default email app was triggered to shoot an email directly to NateMina@gmail.com. If your mail app did not open automatically, use the buttons below:'}
+                      Your message was processed across Google Workspace and alerted to{' '}
+                      <strong>{submittedData.report?.signedInAlertEmail || 'your Workspace Gmail'}</strong>.
                     </p>
                   </div>
                 </div>
+
+                {submittedData.report && (
+                  <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+                    <span className={`px-2.5 py-1 rounded-lg border ${submittedData.report.googleFormSubmitted ? 'bg-purple-500/20 border-purple-500/40 text-purple-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                      Google Form: {submittedData.report.googleFormSubmitted ? 'Submitted' : 'Linked'}
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-lg border ${submittedData.report.gmailAlertSent ? 'bg-sky-500/20 border-sky-500/40 text-sky-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                      Gmail: {submittedData.report.gmailAlertSent ? 'Sent' : 'Skipped'}
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-lg border ${submittedData.report.googleTaskCreated ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                      Google Task: {submittedData.report.googleTaskCreated ? 'Reply Added' : 'Skipped'}
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-lg border ${submittedData.report.contactLabeled ? 'bg-amber-500/20 border-amber-500/40 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                      Contacts (&ldquo;Customers from form&rdquo;): {submittedData.report.contactLabeled ? 'Saved' : 'Skipped'}
+                    </span>
+                    {submittedData.report.calendarEvent && (
+                      <a
+                        href={submittedData.report.calendarEvent.htmlLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 rounded-lg border bg-sky-600/20 border-sky-400/40 text-sky-200 hover:text-white inline-flex items-center gap-1"
+                      >
+                        <Calendar className="w-3 h-3" />
+                        <span>30-Min Calendar Event</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
 
                 <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300 whitespace-pre-wrap max-h-48 overflow-y-auto">
                   {submittedData.plainText}
@@ -610,7 +968,36 @@ export const HireMePage: React.FC<HireMePageProps> = ({
                   </div>
                 </div>
 
-                {/* Step 4: Details */}
+                {/* Step 4: Optional Callback / Work Date Picker + Details */}
+                <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Preferred Callback / Work Date &amp; Time (Optional — 30-Min Calendar Event)</span>
+                    </label>
+                    {preferredDateTime && (
+                      <button
+                        type="button"
+                        onClick={() => setPreferredDateTime('')}
+                        className="text-[11px] font-mono text-slate-400 hover:text-slate-200 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="datetime-local"
+                    value={preferredDateTime}
+                    onChange={(e) => setPreferredDateTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:border-sky-500 outline-none"
+                  />
+                  <p className="text-[10px] font-sans text-slate-500 flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-sky-400" />
+                    <span>Books a 30-minute Google Calendar event on your primary calendar &amp; emails the alert.</span>
+                  </p>
+                </div>
+
+                {/* Step 5: Details */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-mono font-bold text-slate-200">
                     4. Project, Job, or Portfolio Details
@@ -633,7 +1020,7 @@ export const HireMePage: React.FC<HireMePageProps> = ({
                 <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
                     <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>Delivers to NateMina@gmail.com</span>
+                    <span>Syncs Forms, Gmail, Tasks, Contacts &amp; Calendar</span>
                   </div>
 
                   <button
@@ -642,7 +1029,7 @@ export const HireMePage: React.FC<HireMePageProps> = ({
                     className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 text-white text-xs font-mono font-bold shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-4 h-4" />
-                    <span>{submitting ? 'Sending Inquiry...' : 'Send Email to Nate'}</span>
+                    <span>{submitting ? 'Syncing Inquiry...' : 'Send & Sync to Workspace'}</span>
                   </button>
                 </div>
               </form>
@@ -650,6 +1037,151 @@ export const HireMePage: React.FC<HireMePageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Google Tasks Drawer */}
+      {showTasksModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`w-full max-w-2xl p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-5 shadow-2xl`}>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                  <ListTodo className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-mono font-bold text-slate-100">
+                    Google Tasks Reply List
+                  </h3>
+                  <p className="text-xs font-mono text-slate-400">
+                    Follow-up tasks created from Contact Me / Hire Me submissions
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTasksModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              {loadingTasks ? (
+                <div className="text-center py-8 text-xs font-mono text-slate-400">Loading Google Tasks...</div>
+              ) : tasks.length === 0 ? (
+                <div className="text-center py-8 text-xs font-mono text-slate-400">
+                  No tasks found yet. Submit an inquiry to create a reply task!
+                </div>
+              ) : (
+                tasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className={`text-xs font-mono font-bold ${task.status === 'completed' ? 'line-through text-slate-500' : 'text-slate-100'}`}>
+                        {task.title}
+                      </div>
+                      {task.notes && (
+                        <p className="text-xs font-sans text-slate-400 whitespace-pre-line leading-relaxed">
+                          {task.notes}
+                        </p>
+                      )}
+                    </div>
+                    {task.status !== 'completed' && (
+                      <button
+                        type="button"
+                        onClick={() => handleCompleteTask(task.id)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white font-mono text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <CheckSquare className="w-3.5 h-3.5" />
+                        <span>Complete</span>
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Google Form Responses Drawer */}
+      {showResponsesModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`w-full max-w-2xl p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-5 shadow-2xl`}>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-purple-500/15 text-purple-400">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-mono font-bold text-slate-100">
+                    Google Form Responses ({formResponses.length})
+                  </h3>
+                  <p className="text-xs font-mono text-slate-400 truncate max-w-md">
+                    {formConfig?.title || 'Hire Me / Contact Me Google Form'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowResponsesModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              {loadingResponses ? (
+                <div className="text-center py-8 text-xs font-mono text-slate-400">Loading Google Form responses...</div>
+              ) : formResponses.length === 0 ? (
+                <div className="text-center py-8 text-xs font-mono text-slate-400">
+                  No responses recorded on this Google Form yet.
+                </div>
+              ) : (
+                formResponses.map((resp) => (
+                  <div key={resp.responseId} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                      <span>{resp.respondentEmail || 'Form Respondent'}</span>
+                      <span>{resp.createTime ? new Date(resp.createTime).toLocaleString() : ''}</span>
+                    </div>
+                    <div className="space-y-1 text-xs">
+                      {resp.answers.map((a, idx) => (
+                        <div key={idx} className="font-sans text-slate-300">
+                          <span className="font-mono text-slate-400">{a.question}: </span>
+                          <span className="text-slate-100">{a.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit Workspace Action Confirmation Modal */}
+      <WorkspaceConfirmModal
+        isOpen={showConfirmModal}
+        onClose={() => !submitting && setShowConfirmModal(false)}
+        onConfirm={handleConfirmWorkspaceSubmit}
+        onSignIn={handleLogin}
+        isSignedIn={Boolean(user && authToken)}
+        isSigningIn={isLoggingIn}
+        isExecuting={submitting}
+        signedInEmail={user?.email}
+        currentTheme={currentTheme}
+        scopeLabel="Hire Me / Contact Me"
+        customerName={name}
+        customerEmail={email}
+        categoryLabel={selectedTypeLabel}
+        preferredDateTime={preferredDateTime}
+        hasLinkedForm={Boolean(formConfig)}
+        formTitle={formConfig?.title}
+      />
     </div>
   );
 };

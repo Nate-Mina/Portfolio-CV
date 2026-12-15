@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "FormConfig": {
+      "title": "FormConfig",
+      "description": "Linked or auto-created Google Form configuration owned by an authenticated user for Pure Computers or Hire Me / Contact Me.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this form configuration.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scope": {
+          "type": "string",
+          "description": "Portfolio workflow scope this Google Form belongs to.",
+          "enum": ["pure_computers", "hire_me"],
+          "maxLength": 32
+        },
+        "formId": {
+          "type": "string",
+          "description": "Google Form identifier.",
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "responderUri": {
+          "type": "string",
+          "description": "Public Google Form responder URL.",
+          "maxLength": 512
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable title of the linked Google Form.",
+          "maxLength": 200
+        },
+        "createdByEmail": {
+          "type": "string",
+          "description": "Email address of the Google account that linked or created the form.",
+          "maxLength": 150
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "Whether the form was auto-created via Google Forms API or pasted from an existing form.",
+          "enum": ["auto_created", "linked_existing"],
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the configuration was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the configuration was last updated."
+        }
+      },
+      "required": ["userId", "scope", "formId", "responderUri", "title", "createdByEmail", "sourceType", "createdAt", "updatedAt"]
+    },
+    "Consultation": {
+      "title": "Consultation",
+      "description": "Pure Computers service request, custom PC quote, or IT diagnostic ticket with Workspace sync telemetry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the submitting visitor.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "description": "Customer email address.",
+          "maxLength": 150
+        },
+        "userName": {
+          "type": "string",
+          "description": "Customer full name.",
+          "maxLength": 150
+        },
+        "serviceCategory": {
+          "type": "string",
+          "description": "Requested Pure Computers service category.",
+          "enum": ["build", "repair", "it", "data"],
+          "maxLength": 32
+        },
+        "remoteOnly": {
+          "type": "boolean",
+          "description": "Whether customer prefers remote tech support only."
+        },
+        "details": {
+          "type": "string",
+          "description": "Hardware build specs, diagnostic symptoms, or IT request details.",
+          "maxLength": 4000
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer callback phone number.",
+          "maxLength": 50
+        },
+        "status": {
+          "type": "string",
+          "description": "Current workflow ticket status.",
+          "enum": ["Pending Review", "Scheduled", "In Progress", "Completed"],
+          "maxLength": 32
+        },
+        "preferredDateTime": {
+          "type": "string",
+          "description": "Optional preferred ISO date-time string for a 30-minute Google Calendar callback or work event.",
+          "maxLength": 64
+        },
+        "googleFormSubmitted": {
+          "type": "boolean",
+          "description": "Whether the entry was dispatched to a linked Google Form."
+        },
+        "gmailAlertSent": {
+          "type": "boolean",
+          "description": "Whether a Gmail notification was dispatched to the signed-in Workspace email."
+        },
+        "googleTaskCreated": {
+          "type": "boolean",
+          "description": "Whether a reply follow-up Google Task was created."
+        },
+        "calendarEventLink": {
+          "type": "string",
+          "description": "URL of the created 30-minute Google Calendar event if scheduled.",
+          "maxLength": 512
+        },
+        "contactLabeled": {
+          "type": "boolean",
+          "description": "Whether the requester was added to Google Contacts under the Customers from form label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["userId", "userEmail", "userName", "serviceCategory", "remoteOnly", "details", "phone", "status", "createdAt"]
+    },
+    "HireInquiry": {
+      "title": "HireInquiry",
+      "description": "Hire Me / Contact Me submission including role/contract/portfolio option and Workspace sync metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the submitting visitor.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Requester full name.",
+          "maxLength": 150
+        },
+        "email": {
+          "type": "string",
+          "description": "Requester email address.",
+          "maxLength": 150
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number.",
+          "maxLength": 50
+        },
+        "location": {
+          "type": "string",
+          "description": "City, state, country, or remote designation.",
+          "maxLength": 150
+        },
+        "organization": {
+          "type": "string",
+          "description": "Optional company or organization name.",
+          "maxLength": 150
+        },
+        "inquiryType": {
+          "type": "string",
+          "description": "Selected Hire Me / Contact Me option.",
+          "enum": ["employer", "contract", "portfolio_build"],
+          "maxLength": 32
+        },
+        "budgetOrTimeline": {
+          "type": "string",
+          "description": "Role title, project timeline, or target budget.",
+          "maxLength": 150
+        },
+        "message": {
+          "type": "string",
+          "description": "Project, job, or contact inquiry details.",
+          "maxLength": 4000
+        },
+        "status": {
+          "type": "string",
+          "description": "Current workflow status.",
+          "enum": ["New", "Contacted", "Scheduled", "Archived"],
+          "maxLength": 32
+        },
+        "preferredDateTime": {
+          "type": "string",
+          "description": "Optional preferred ISO date-time string for a 30-minute Google Calendar callback or work event.",
+          "maxLength": 64
+        },
+        "googleFormSubmitted": {
+          "type": "boolean",
+          "description": "Whether the entry was dispatched to a linked Google Form."
+        },
+        "gmailAlertSent": {
+          "type": "boolean",
+          "description": "Whether a Gmail notification was dispatched to the signed-in Workspace email."
+        },
+        "googleTaskCreated": {
+          "type": "boolean",
+          "description": "Whether a reply follow-up Google Task was created."
+        },
+        "calendarEventLink": {
+          "type": "string",
+          "description": "URL of the created 30-minute Google Calendar event if scheduled.",
+          "maxLength": 512
+        },
+        "contactLabeled": {
+          "type": "boolean",
+          "description": "Whether the requester was added to Google Contacts under the Customers from form label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["userId", "name", "email", "location", "inquiryType", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/formConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/FormConfig" },
+      "description": "Google Form configuration records per user and workflow scope (pure_computers or hire_me)."
+    },
+    "/consultations/{ticketId}": {
+      "schema": { "$ref": "#/entities/Consultation" },
+      "description": "Pure Computers service consultation and diagnostic tickets submitted by authenticated users."
+    },
+    "/hireInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/HireInquiry" },
+      "description": "Hire Me and Contact Me inquiries submitted by authenticated users."
+    }
+  }
+}

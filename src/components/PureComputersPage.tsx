@@ -28,6 +28,11 @@ import {
   CheckSquare,
   HelpCircle,
   ChevronDown,
+  Calendar,
+  Clock,
+  Link2,
+  Eye,
+  Users,
 } from 'lucide-react';
 import { JekyllTheme } from '../types';
 import { profileData } from '../data/profileData';
@@ -35,20 +40,24 @@ import {
   initAuth,
   googleSignIn,
   logout as googleLogout,
-  getAccessToken,
-  createGoogleTask,
   listGoogleTasks,
   completeGoogleTask,
-  createServiceGoogleForm,
+  listGoogleFormResponses,
+  loadOrLinkFormConfig,
+  executeWorkspaceIntake,
   GoogleTaskItem,
+  GoogleFormResponseSummary,
+  WorkspaceExecutionReport,
 } from '../services/googleWorkspace';
 import { User } from 'firebase/auth';
 import { useToast } from '../context/ToastContext';
-import { GoogleFormModal } from './GoogleFormModal';
+import { GoogleFormModal, GoogleFormModalSubmission } from './GoogleFormModal';
+import { WorkspaceConfirmModal, GoogleSignInButton } from './WorkspaceConfirmModal';
 import {
-  saveConsultationRequest,
+  fetchFormConfig,
   fetchUserConsultations,
   ConsultationRequest,
+  FormConfigRecord,
 } from '../services/consultationStore';
 
 interface PureComputersPageProps {
@@ -152,6 +161,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [remoteOnly, setRemoteOnly] = useState(false);
+  const [preferredDateTime, setPreferredDateTime] = useState('');
   const [contactMsg, setContactMsg] = useState('');
 
   // FAQ state
@@ -193,9 +203,30 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [showTasksModal, setShowTasksModal] = useState(false);
   const [showGoogleFormModal, setShowGoogleFormModal] = useState(false);
+
+  // Linked / Auto-created FormConfig & Responses
+  const [formConfig, setFormConfig] = useState<FormConfigRecord | null>(null);
   const [creatingForm, setCreatingForm] = useState(false);
-  const [formResponderUri, setFormResponderUri] = useState<string | null>(null);
-  const [taskCreatedNotification, setTaskCreatedNotification] = useState<string | null>(null);
+  const [showLinkFormBox, setShowLinkFormBox] = useState(false);
+  const [pasteFormInput, setPasteFormInput] = useState('');
+  const [linkingForm, setLinkingForm] = useState(false);
+  const [showResponsesModal, setShowResponsesModal] = useState(false);
+  const [formResponses, setFormResponses] = useState<GoogleFormResponseSummary[]>([]);
+  const [loadingResponses, setLoadingResponses] = useState(false);
+
+  // Explicit Workspace Confirmation & Execution State
+  const [pendingIntake, setPendingIntake] = useState<{
+    name: string;
+    email: string;
+    phone: string;
+    remoteOnly: boolean;
+    category: 'build' | 'repair' | 'it' | 'data';
+    details: string;
+    preferredDateTime?: string;
+    fromModal?: boolean;
+  } | null>(null);
+  const [isExecutingWorkspace, setIsExecutingWorkspace] = useState(false);
+  const [lastExecutionReport, setLastExecutionReport] = useState<WorkspaceExecutionReport | null>(null);
 
   const [userConsultations, setUserConsultations] = useState<ConsultationRequest[]>([]);
   const [loadingConsultations, setLoadingConsultations] = useState(false);
@@ -207,12 +238,16 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         setAuthToken(token);
         fetchTasks(token);
         fetchConsultations(currentUser.uid);
+        fetchFormConfig(currentUser.uid, 'pure_computers')
+          .then((cfg) => setFormConfig(cfg))
+          .catch(() => {});
       },
       () => {
         setUser(null);
         setAuthToken(null);
         setTasks([]);
         setUserConsultations([]);
+        setFormConfig(null);
       }
     );
     return () => unsubscribe();
@@ -238,7 +273,14 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         setUser(res.user);
         setAuthToken(res.accessToken);
         fetchTasks(res.accessToken);
-        showSuccess('Connected to Google', `Signed in as ${res.user.displayName || res.user.email}. Tasks & Forms synchronized.`);
+        fetchConsultations(res.user.uid);
+        fetchFormConfig(res.user.uid, 'pure_computers')
+          .then((cfg) => setFormConfig(cfg))
+          .catch(() => {});
+        showSuccess(
+          'Connected to Google Workspace',
+          `Signed in as ${res.user.displayName || res.user.email}. Forms, Gmail, Tasks, Calendar & Contacts ready.`
+        );
       } else {
         showWarning('Sign-In Cancelled', 'Google sign-in popup was closed before completion.');
       }
@@ -255,7 +297,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
     setUser(null);
     setAuthToken(null);
     setTasks([]);
-    showSuccess('Signed Out', 'Disconnected from Google account.');
+    setFormConfig(null);
+    showSuccess('Signed Out', 'Disconnected from Google Workspace.');
   };
 
   const fetchTasks = async (token: string) => {
@@ -274,33 +317,79 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
     if (!authToken) return;
     const success = await completeGoogleTask(authToken, taskId);
     if (success) {
-      setTasks(tasks.map(t => t.id === taskId ? { ...t, status: 'completed' } : t));
+      setTasks(tasks.map((t) => (t.id === taskId ? { ...t, status: 'completed' } : t)));
       showSuccess('Task Completed', 'Google Task marked as resolved.');
     }
   };
 
   const handleCreateGoogleForm = async () => {
-    if (!authToken) {
-      showWarning('Google Sign-In Required', 'Please sign in with your Google account first to create and manage Google Forms.');
+    if (!authToken || !user) {
+      showWarning('Google Sign-In Required', 'Please sign in with Google first to create or link a Google Form.');
       return;
     }
     setCreatingForm(true);
     try {
-      const result = await createServiceGoogleForm(authToken);
-      if (result && result.responderUri) {
-        setFormResponderUri(result.responderUri);
+      const saved = await loadOrLinkFormConfig({
+        user,
+        accessToken: authToken,
+        scope: 'pure_computers',
+        autoCreate: true,
+      });
+      if (saved) {
+        setFormConfig(saved);
         showSuccess(
-          'Google Form Generated!',
-          'Official Pure Computers service intake form configured with Phone Number and Remote Tech Support options.'
+          'Google Form Created & Linked!',
+          'Pure Computers Service Request Form created in Google Drive and connected for automatic responses.'
         );
-      } else {
-        showError('Google Form Error', 'Failed to create Google Form. Please check Google account permissions.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error creating Google Form:', err);
-      showError('Google Form Error', 'An unexpected error occurred while generating the Google Form.');
+      showError('Google Form Error', err?.message || 'Unable to create Google Form.');
     } finally {
       setCreatingForm(false);
+    }
+  };
+
+  const handleLinkExistingForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !user) {
+      showWarning('Google Sign-In Required', 'Please sign in with Google first.');
+      return;
+    }
+    if (!pasteFormInput.trim()) return;
+    setLinkingForm(true);
+    try {
+      const saved = await loadOrLinkFormConfig({
+        user,
+        accessToken: authToken,
+        scope: 'pure_computers',
+        urlOrId: pasteFormInput.trim(),
+      });
+      if (saved) {
+        setFormConfig(saved);
+        setPasteFormInput('');
+        setShowLinkFormBox(false);
+        showSuccess('Existing Google Form Linked', `Connected "${saved.title}" to Pure Computers.`);
+      }
+    } catch (err: any) {
+      showError('Link Form Failed', err?.message || 'Could not parse Google Form link or ID.');
+    } finally {
+      setLinkingForm(false);
+    }
+  };
+
+  const handleOpenResponses = async () => {
+    if (!authToken || !formConfig?.formId) {
+      showWarning('No Linked Form', 'Create or link a Google Form first to view live responses.');
+      return;
+    }
+    setShowResponsesModal(true);
+    setLoadingResponses(true);
+    try {
+      const rows = await listGoogleFormResponses(authToken, formConfig.formId);
+      setFormResponses(rows);
+    } finally {
+      setLoadingResponses(false);
     }
   };
 
@@ -320,67 +409,119 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
     return Math.round(base);
   };
 
-  const handleSubmitQuote = async (e: React.FormEvent) => {
+  const CATEGORY_LABELS: Record<string, string> = {
+    build: 'Custom PC Build',
+    repair: 'Hardware Diagnostics & Repair',
+    it: 'Managed IT Support',
+    data: 'Data Recovery',
+  };
+
+  const handleSubmitQuote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contactName || !contactEmail || !contactPhone) {
+    if (!contactName.trim() || !contactEmail.trim() || !contactPhone.trim()) {
       showWarning('Required Fields Missing', 'Please fill in your name, email, and phone number.');
       return;
     }
-    
-    // Save to Firestore consultation requests
-    await saveConsultationRequest({
-      userId: user ? user.uid : 'anonymous',
-      userEmail: contactEmail,
-      userName: contactName,
-      serviceCategory,
-      remoteOnly,
-      details: contactMsg || 'Custom quote inquiry',
-      phone: contactPhone,
-    });
-    if (user) {
-      fetchConsultations(user.uid);
-    }
-
-    const subject = encodeURIComponent(`Service Inquiry (${serviceCategory.toUpperCase()}) from ${contactName}`);
-    const body = encodeURIComponent(`Hi Nate,\n\nI am submitting a service request/consultation through Pure Computers website.\n\nName: ${contactName}\nEmail: ${contactEmail}\nPhone: ${contactPhone}\nRemote Tech Support Only: ${remoteOnly ? 'Yes' : 'No'}\nService Type: ${serviceCategory}\n\nDetails:\n${contactMsg}`);
-    
-    window.location.href = `mailto:nate@purecomp.onmicrosoft.com?subject=${subject}&body=${body}`;
-
-    let taskCreatedSuccessfully = false;
-    // If user is logged in with Google Tasks, automatically create a task
-    if (authToken) {
-      const taskTitle = `Follow-up: Service Inquiry from ${contactName} (${serviceCategory.toUpperCase()})`;
-      const taskNotes = `Name: ${contactName}\nEmail: ${contactEmail}\nPhone: ${contactPhone}\nRemote Only: ${remoteOnly ? 'Yes' : 'No'}\nCategory: ${serviceCategory}\nDetails: ${contactMsg}`;
-      const newTask = await createGoogleTask(authToken, taskTitle, taskNotes);
-      if (newTask) {
-        setTasks([newTask, ...tasks]);
-        taskCreatedSuccessfully = true;
-        setTaskCreatedNotification('Google Task automatically created for follow-up!');
-        setTimeout(() => setTaskCreatedNotification(null), 5000);
-      }
-    }
-
-    // Trigger Toast Notification confirming Google Form service request receipt
-    showGoogleFormReceived({
-      name: contactName,
-      email: contactEmail,
-      phone: contactPhone,
+    setPendingIntake({
+      name: contactName.trim(),
+      email: contactEmail.trim(),
+      phone: contactPhone.trim(),
       remoteOnly,
       category: serviceCategory,
-      details: contactMsg,
-      taskCreated: taskCreatedSuccessfully,
-      onViewTasks: () => setShowTasksModal(true),
+      details: contactMsg.trim() || 'Custom quote inquiry',
+      preferredDateTime: preferredDateTime.trim() || undefined,
+      fromModal: false,
     });
+  };
 
-    setFormSent(true);
-    setTimeout(() => {
-      setFormSent(false);
-      setContactName('');
-      setContactEmail('');
-      setContactPhone('');
-      setRemoteOnly(false);
-      setContactMsg('');
-    }, 4000);
+  const handleGoogleFormModalSubmit = (formData: GoogleFormModalSubmission) => {
+    const validCat = (['build', 'repair', 'it', 'data'].includes(formData.category)
+      ? formData.category
+      : 'repair') as 'build' | 'repair' | 'it' | 'data';
+    setPendingIntake({
+      name: formData.name,
+      email: formData.email,
+      phone: formData.phone,
+      remoteOnly: formData.remoteOnly,
+      category: validCat,
+      details: formData.details,
+      preferredDateTime: formData.preferredDateTime,
+      fromModal: true,
+    });
+  };
+
+  const handleConfirmWorkspaceSubmit = async () => {
+    if (!pendingIntake || !user || !authToken) return;
+    setIsExecutingWorkspace(true);
+    try {
+      const catLabel = CATEGORY_LABELS[pendingIntake.category] || pendingIntake.category.toUpperCase();
+      const report = await executeWorkspaceIntake({
+        user,
+        accessToken: authToken,
+        formConfig,
+        intake: {
+          scope: 'pure_computers',
+          name: pendingIntake.name,
+          email: pendingIntake.email,
+          phone: pendingIntake.phone,
+          category: pendingIntake.category,
+          categoryLabel: catLabel,
+          remoteOnly: pendingIntake.remoteOnly,
+          details: pendingIntake.details,
+          preferredDateTime: pendingIntake.preferredDateTime,
+          sendDirectEmailToNate: true,
+        },
+      });
+
+      setLastExecutionReport(report);
+
+      // Refresh FormConfig in case auto-created during intake
+      fetchFormConfig(user.uid, 'pure_computers')
+        .then((cfg) => {
+          if (cfg) setFormConfig(cfg);
+        })
+        .catch(() => {});
+
+      if (report.taskItem) {
+        setTasks((prev) => [report.taskItem!, ...prev]);
+      }
+
+      fetchConsultations(user.uid);
+
+      showGoogleFormReceived({
+        name: pendingIntake.name,
+        email: pendingIntake.email,
+        phone: pendingIntake.phone,
+        remoteOnly: pendingIntake.remoteOnly,
+        category: pendingIntake.category,
+        details: pendingIntake.details,
+        taskCreated: report.googleTaskCreated,
+        onViewTasks: () => setShowTasksModal(true),
+      });
+
+      if (report.warnings.length > 0) {
+        showWarning('Workspace Sync Completed with Notices', report.warnings.join(' | '));
+      }
+
+      if (!pendingIntake.fromModal) {
+        setFormSent(true);
+        setTimeout(() => {
+          setFormSent(false);
+          setContactName('');
+          setContactEmail('');
+          setContactPhone('');
+          setRemoteOnly(false);
+          setPreferredDateTime('');
+          setContactMsg('');
+        }, 4000);
+      }
+
+      setPendingIntake(null);
+    } catch (err: any) {
+      showError('Submission Failed', err?.message || 'Unable to complete Workspace sync.');
+    } finally {
+      setIsExecutingWorkspace(false);
+    }
   };
 
   // Quick helper to demo/test Google Form receipt toast
@@ -397,135 +538,157 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
     });
   };
 
-  const handleGoogleFormModalSubmit = async (formData: {
-    name: string;
-    email: string;
-    phone: string;
-    remoteOnly: boolean;
-    category: string;
-    details: string;
-  }) => {
-    await saveConsultationRequest({
-      userId: user ? user.uid : 'anonymous',
-      userEmail: formData.email,
-      userName: formData.name,
-      serviceCategory: formData.category,
-      remoteOnly: formData.remoteOnly,
-      details: formData.details,
-      phone: formData.phone,
-    });
-    if (user) {
-      fetchConsultations(user.uid);
-    }
-
-    let taskCreated = false;
-    if (authToken) {
-      const taskTitle = `Google Form Intake: ${formData.name} (${formData.category.toUpperCase()})`;
-      const taskNotes = `Name: ${formData.name}\nEmail: ${formData.email}\nPhone: ${formData.phone}\nRemote Only: ${formData.remoteOnly ? 'Yes' : 'No'}\nCategory: ${formData.category}\nDetails: ${formData.details}`;
-      const newTask = await createGoogleTask(authToken, taskTitle, taskNotes);
-      if (newTask) {
-        setTasks((prev) => [newTask, ...prev]);
-        taskCreated = true;
-      }
-    }
-
-    // Trigger toast notification confirming Google Form service request has been received
-    showGoogleFormReceived({
-      name: formData.name,
-      email: formData.email,
-      phone: formData.phone,
-      remoteOnly: formData.remoteOnly,
-      category: formData.category,
-      details: formData.details,
-      taskCreated,
-      onViewTasks: () => setShowTasksModal(true),
-    });
-  };
-
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-10">
       {/* Google Workspace Integration Header Card */}
-      <div className={`p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl flex flex-col md:flex-row items-center justify-between gap-4`}>
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 text-xs font-mono">
-            <ListTodo className="w-3.5 h-3.5" />
-            <span>Google Workspace &amp; Tasks Integration</span>
-          </div>
-          <h3 className="text-lg font-mono font-bold text-slate-100">
-            {user ? `Connected as ${user.displayName || user.email}` : 'Sync Service Requests with Google Tasks & Forms'}
-          </h3>
-          <p className="text-xs font-sans text-slate-400">
-            Automatically log client inquiries into Google Tasks and manage custom Google Forms service intakes.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setShowGoogleFormModal(true)}
-            className="px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-mono text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Google Form Intake</span>
-          </button>
-
-          {!user ? (
-            <button
-              onClick={handleLogin}
-              disabled={isLoggingIn}
-              className="gsi-material-button inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 font-medium text-xs shadow-lg transition-all border border-slate-300 cursor-pointer"
-            >
-              <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-4 h-4">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
-              </svg>
-              <span>Sign in with Google</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowTasksModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold flex items-center gap-2 shadow-md transition-all"
-              >
-                <ListTodo className="w-4 h-4" />
-                <span>Google Tasks ({tasks.filter(t => t.status === 'needsAction').length})</span>
-              </button>
-
-              <button
-                onClick={handleCreateGoogleForm}
-                disabled={creatingForm}
-                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-mono text-xs font-bold flex items-center gap-2 shadow-md transition-all"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>{creatingForm ? 'Creating Form...' : 'Create Service Google Form'}</span>
-              </button>
-
-              <button
-                onClick={handleSignOut}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-                title="Sign out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
+      <div className={`p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-4`}>
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 text-xs font-mono">
+              <ListTodo className="w-3.5 h-3.5" />
+              <span>Google Workspace Sync: Forms &bull; Gmail &bull; Tasks &bull; Calendar &bull; Contacts</span>
             </div>
-          )}
+            <h3 className="text-lg font-mono font-bold text-slate-100">
+              {user
+                ? `Connected as ${user.displayName || user.email}`
+                : 'Connect Google Workspace for Automated Forms, Alerts & Scheduling'}
+            </h3>
+            <p className="text-xs font-sans text-slate-400">
+              Submissions save into Google Forms, email alerts to your signed-in Gmail, create &ldquo;Reply&rdquo; Tasks, add Contacts under &ldquo;Customers from form&rdquo;, and schedule 30-min Calendar callbacks.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowGoogleFormModal(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-mono text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Google Form Intake</span>
+            </button>
+
+            {!user ? (
+              <GoogleSignInButton onClick={handleLogin} disabled={isLoggingIn} />
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTasksModal(true)}
+                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+                >
+                  <ListTodo className="w-4 h-4" />
+                  <span>Tasks ({tasks.filter((t) => t.status === 'needsAction').length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCreateGoogleForm}
+                  disabled={creatingForm}
+                  className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-mono text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>{creatingForm ? 'Creating...' : formConfig ? 'Recreate Form' : 'Auto-Create Form'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowLinkFormBox((v) => !v)}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Link2 className="w-3.5 h-3.5 text-purple-400" />
+                  <span>Paste Form Link</span>
+                </button>
+
+                {formConfig && (
+                  <button
+                    type="button"
+                    onClick={handleOpenResponses}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Form Responses</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+                  title="Sign out"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* Paste Existing Google Form URL / ID Box */}
+        {user && showLinkFormBox && (
+          <form onSubmit={handleLinkExistingForm} className="p-4 rounded-2xl bg-slate-950/90 border border-purple-500/30 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+            <input
+              type="text"
+              value={pasteFormInput}
+              onChange={(e) => setPasteFormInput(e.target.value)}
+              placeholder="Paste existing Google Form URL (https://docs.google.com/forms/d/...) or Form ID"
+              className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
+            />
+            <button
+              type="submit"
+              disabled={linkingForm}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-mono text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {linkingForm ? 'Linking...' : 'Save Linked Form'}
+            </button>
+          </form>
+        )}
       </div>
 
-      {formResponderUri && (
-        <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-mono flex items-center justify-between">
-          <span>Google Form Created! Service requests can now be collected directly via Google Forms.</span>
-          <a href={formResponderUri} target="_blank" rel="noopener noreferrer" className="underline font-bold hover:text-sky-200">
-            Open Google Form
+      {formConfig?.responderUri && (
+        <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-mono flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Active Google Form: <strong>{formConfig.title}</strong>
+          </span>
+          <a href={formConfig.responderUri} target="_blank" rel="noopener noreferrer" className="underline font-bold hover:text-sky-200 flex items-center gap-1">
+            <span>Open Google Form</span>
+            <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
       )}
 
-      {taskCreatedNotification && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-mono flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" />
-          <span>{taskCreatedNotification}</span>
+      {lastExecutionReport && (
+        <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-xs font-mono space-y-2">
+          <div className="flex items-center gap-2 text-emerald-300 font-bold">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Workspace Sync Summary (Alert sent to {lastExecutionReport.signedInAlertEmail})</span>
+          </div>
+          <div className="flex flex-wrap gap-2 text-[11px]">
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.googleFormSubmitted ? 'bg-purple-500/20 border-purple-500/40 text-purple-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+              Google Form: {lastExecutionReport.googleFormSubmitted ? 'Submitted' : 'Linked'}
+            </span>
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.gmailAlertSent ? 'bg-sky-500/20 border-sky-500/40 text-sky-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+              Gmail Alert: {lastExecutionReport.gmailAlertSent ? 'Sent' : 'Skipped'}
+            </span>
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.googleTaskCreated ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+              Google Task: {lastExecutionReport.googleTaskCreated ? 'Reply Task Added' : 'Skipped'}
+            </span>
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.contactLabeled ? 'bg-amber-500/20 border-amber-500/40 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+              Contacts (&ldquo;Customers from form&rdquo;): {lastExecutionReport.contactLabeled ? 'Saved' : 'Skipped'}
+            </span>
+            {lastExecutionReport.calendarEvent && (
+              <a
+                href={lastExecutionReport.calendarEvent.htmlLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-lg border bg-sky-600/20 border-sky-400/40 text-sky-200 hover:text-white inline-flex items-center gap-1"
+              >
+                <Calendar className="w-3 h-3" />
+                <span>30-Min Calendar Event Created</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
         </div>
       )}
 
@@ -542,13 +705,14 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   Pure Computers Client Portal &amp; Dashboard
                 </h3>
                 <p className="text-xs font-mono text-slate-400">
-                  Welcome back, {user.displayName || user.email} &bull; Manage your service requests and consultations.
+                  Welcome back, {user.displayName || user.email} &bull; Manage your service requests and scheduled callbacks.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => fetchConsultations(user.uid)}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono cursor-pointer"
               >
@@ -582,6 +746,12 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                       </span>
                     </div>
                     <p className="text-xs font-sans text-slate-200 line-clamp-2">{ticket.details}</p>
+                    {ticket.preferredDateTime && (
+                      <div className="text-[11px] font-mono text-sky-300 flex items-center gap-1.5">
+                        <Calendar className="w-3 h-3" />
+                        <span>Callback / Work: {ticket.preferredDateTime}</span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-2 border-t border-slate-800/80">
                       <span>Phone: {ticket.phone}</span>
                       <span>{ticket.remoteOnly ? 'Remote Only' : 'On-Site / In-Shop'}</span>
@@ -1031,13 +1201,20 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               </div>
             </div>
 
-            <a
-              href={`mailto:nate@purecomp.onmicrosoft.com?subject=Quote%20Request%20for%20Custom%20Build%20($${calculateEstimate()})&body=Hi%20Nate,%20I%20would%20like%20to%20request%20a%20custom%20PC%20build%20consultation%20with%20workload:%20${workload},%20cooling:%20${cooling},%20tier:%20${tier}.`}
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold text-center transition-colors shadow-lg flex items-center justify-center gap-2"
+            <button
+              type="button"
+              onClick={() => {
+                setServiceCategory('build');
+                setContactMsg(
+                  `Custom PC Build Quote Request — Workload: ${workload.toUpperCase()}, Cooling: ${cooling.replace('_', ' ').toUpperCase()}, Tier: ${tier.toUpperCase()} (Estimated Budget: ~$${calculateEstimate().toLocaleString()} USD).`
+                );
+                document.getElementById('pure-service-request-form')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold text-center transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>Request Formal Build Quote</span>
-            </a>
+            </button>
           </div>
         </div>
       </div>
@@ -1170,8 +1347,11 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         </div>
       </section>
 
-      {/* Direct Service Request / Consultation Form with Phone & Remote Tech Support Options */}
-      <div className={`p-8 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-6`}>
+      {/* Direct Service Request / Consultation Form with Phone, Remote Option & 30-Min Calendar Callback */}
+      <div
+        id="pure-service-request-form"
+        className={`p-8 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-6`}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
@@ -1182,7 +1362,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                 Submit Service Request or Consultation
               </h2>
               <p className="text-xs font-mono text-slate-400">
-                Get in touch with Nate Mina. Submissions automatically log a follow-up task in Google Tasks and trigger a toast confirmation.
+                Saves to Google Forms, emails your signed-in Gmail alert, creates a &ldquo;Reply&rdquo; Google Task, labels contact under &ldquo;Customers from form&rdquo;, &amp; schedules optional 30-min Calendar event.
               </p>
             </div>
           </div>
@@ -1253,7 +1433,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => setServiceCategory('build')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all ${
+                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
                   serviceCategory === 'build'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-950 border-slate-800 text-slate-400'
@@ -1264,7 +1444,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => setServiceCategory('repair')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all ${
+                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
                   serviceCategory === 'repair'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-950 border-slate-800 text-slate-400'
@@ -1275,7 +1455,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => setServiceCategory('it')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all ${
+                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
                   serviceCategory === 'it'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-950 border-slate-800 text-slate-400'
@@ -1286,7 +1466,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => setServiceCategory('data')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all ${
+                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
                   serviceCategory === 'data'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-950 border-slate-800 text-slate-400'
@@ -1297,22 +1477,53 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             </div>
           </div>
 
-          {/* Remote Tech Support Only Checkbox */}
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-            <div className="space-y-0.5">
-              <label className="text-xs font-mono font-bold text-slate-200 cursor-pointer">
-                Remote Tech Support Only?
-              </label>
-              <p className="text-[11px] font-sans text-slate-400">
-                Check this box if you prefer remote diagnostics and virtual troubleshooting without requiring an on-site visit or drop-off.
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Remote Tech Support Only Checkbox */}
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <label className="text-xs font-mono font-bold text-slate-200 cursor-pointer">
+                  Remote Tech Support Only?
+                </label>
+                <p className="text-[11px] font-sans text-slate-400">
+                  Check if you prefer virtual remote diagnostics rather than an on-site or drop-off visit.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={remoteOnly}
+                onChange={(e) => setRemoteOnly(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+              />
+            </div>
+
+            {/* Optional 30-Minute Callback / Work Date Picker */}
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Preferred Callback / Work Date (Optional)</span>
+                </label>
+                {preferredDateTime && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferredDateTime('')}
+                    className="text-[10px] font-mono text-slate-400 hover:text-slate-200 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <input
+                type="datetime-local"
+                value={preferredDateTime}
+                onChange={(e) => setPreferredDateTime(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:border-sky-500 outline-none"
+              />
+              <p className="text-[10px] font-sans text-slate-500 flex items-center gap-1">
+                <Clock className="w-3 h-3 text-sky-400" />
+                <span>Books a 30-min Google Calendar event &amp; includes time in Gmail alert.</span>
               </p>
             </div>
-            <input
-              type="checkbox"
-              checked={remoteOnly}
-              onChange={(e) => setRemoteOnly(e.target.checked)}
-              className="w-4 h-4 accent-emerald-500 cursor-pointer"
-            />
           </div>
 
           <div className="space-y-1.5">
@@ -1334,12 +1545,12 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               {formSent ? (
                 <>
                   <Check className="w-4 h-4 text-white" />
-                  <span>Request Received &amp; Google Task Logged! We will respond shortly.</span>
+                  <span>Synced to Forms, Gmail, Tasks &amp; Contacts!</span>
                 </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>Submit Service Inquiry (Triggers Toast &amp; Task)</span>
+                  <span>Submit Service Inquiry &amp; Sync Workspace</span>
                 </>
               )}
             </button>
@@ -1370,11 +1581,12 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                     Google Tasks Follow-Up List
                   </h3>
                   <p className="text-xs font-mono text-slate-400">
-                    Manage service request follow-ups synchronized with your Google account
+                    Manage &ldquo;Reply to Customer&rdquo; tasks synchronized with your Google account
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowTasksModal(false)}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs cursor-pointer"
               >
@@ -1387,7 +1599,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                 <div className="text-center py-8 text-xs font-mono text-slate-400">Loading Google Tasks...</div>
               ) : tasks.length === 0 ? (
                 <div className="text-center py-8 text-xs font-mono text-slate-400">
-                  No tasks found in your default Google Tasks list. Submit a service request above to automatically generate a follow-up task!
+                  No tasks found in your default Google Tasks list. Submit a service request to create a reply task automatically!
                 </div>
               ) : (
                 tasks.map((task) => (
@@ -1407,6 +1619,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                     </div>
                     {task.status !== 'completed' && (
                       <button
+                        type="button"
                         onClick={() => handleCompleteTask(task.id)}
                         className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white font-mono text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
                       >
@@ -1422,13 +1635,90 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         </div>
       )}
 
+      {/* Linked Google Form Responses Drawer */}
+      {showResponsesModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`w-full max-w-2xl p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-5 shadow-2xl`}>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-purple-500/15 text-purple-400">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-mono font-bold text-slate-100">
+                    Google Form Responses ({formResponses.length})
+                  </h3>
+                  <p className="text-xs font-mono text-slate-400 truncate max-w-md">
+                    {formConfig?.title || 'Pure Computers Google Form'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowResponsesModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              {loadingResponses ? (
+                <div className="text-center py-8 text-xs font-mono text-slate-400">Loading Google Form responses...</div>
+              ) : formResponses.length === 0 ? (
+                <div className="text-center py-8 text-xs font-mono text-slate-400">
+                  No responses recorded on this Google Form yet.
+                </div>
+              ) : (
+                formResponses.map((resp) => (
+                  <div key={resp.responseId} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                      <span>{resp.respondentEmail || 'Form Respondent'}</span>
+                      <span>{resp.createTime ? new Date(resp.createTime).toLocaleString() : ''}</span>
+                    </div>
+                    <div className="space-y-1 text-xs">
+                      {resp.answers.map((a, idx) => (
+                        <div key={idx} className="font-sans text-slate-300">
+                          <span className="font-mono text-slate-400">{a.question}: </span>
+                          <span className="text-slate-100">{a.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Google Form Service Request Intake Modal */}
       <GoogleFormModal
         isOpen={showGoogleFormModal}
         onClose={() => setShowGoogleFormModal(false)}
         onSubmit={handleGoogleFormModalSubmit}
         currentTheme={currentTheme}
-        formResponderUri={formResponderUri}
+        formResponderUri={formConfig?.responderUri}
+      />
+
+      {/* Explicit Workspace Action Confirmation Modal */}
+      <WorkspaceConfirmModal
+        isOpen={Boolean(pendingIntake)}
+        onClose={() => !isExecutingWorkspace && setPendingIntake(null)}
+        onConfirm={handleConfirmWorkspaceSubmit}
+        onSignIn={handleLogin}
+        isSignedIn={Boolean(user && authToken)}
+        isSigningIn={isLoggingIn}
+        isExecuting={isExecutingWorkspace}
+        signedInEmail={user?.email}
+        currentTheme={currentTheme}
+        scopeLabel="Pure Computers"
+        customerName={pendingIntake?.name || ''}
+        customerEmail={pendingIntake?.email || ''}
+        categoryLabel={CATEGORY_LABELS[pendingIntake?.category || 'repair'] || 'Service Request'}
+        preferredDateTime={pendingIntake?.preferredDateTime}
+        hasLinkedForm={Boolean(formConfig)}
+        formTitle={formConfig?.title}
       />
     </div>
   );

@@ -1,0 +1,278 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerUid) {
+      return isVerifiedUser() && request.auth.uid == ownerUid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // Validation Blueprint: FormConfig
+    function isValidFormConfig(data) {
+      return data.keys().hasAll([
+          'userId',
+          'scope',
+          'formId',
+          'responderUri',
+          'title',
+          'createdByEmail',
+          'sourceType',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'scope',
+          'formId',
+          'responderUri',
+          'title',
+          'createdByEmail',
+          'sourceType',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.scope in ['pure_computers', 'hire_me']
+        && isValidString(data.formId, 3, 256)
+        && data.formId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidString(data.responderUri, 8, 512)
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.createdByEmail, 3, 150)
+        && data.sourceType in ['auto_created', 'linked_existing']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Consultation
+    function isValidConsultation(data) {
+      return data.keys().hasAll([
+          'userId',
+          'userEmail',
+          'userName',
+          'serviceCategory',
+          'remoteOnly',
+          'details',
+          'phone',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'userName',
+          'serviceCategory',
+          'remoteOnly',
+          'details',
+          'phone',
+          'status',
+          'preferredDateTime',
+          'googleFormSubmitted',
+          'gmailAlertSent',
+          'googleTaskCreated',
+          'calendarEventLink',
+          'contactLabeled',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidString(data.userEmail, 3, 150)
+        && isValidString(data.userName, 1, 150)
+        && data.serviceCategory in ['build', 'repair', 'it', 'data']
+        && data.remoteOnly is bool
+        && isValidString(data.details, 0, 4000)
+        && isValidString(data.phone, 3, 50)
+        && data.status in ['Pending Review', 'Scheduled', 'In Progress', 'Completed']
+        && isOptionalString(data, 'preferredDateTime', 64)
+        && isOptionalBool(data, 'googleFormSubmitted')
+        && isOptionalBool(data, 'gmailAlertSent')
+        && isOptionalBool(data, 'googleTaskCreated')
+        && isOptionalString(data, 'calendarEventLink', 512)
+        && isOptionalBool(data, 'contactLabeled')
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validation Blueprint: HireInquiry
+    function isValidHireInquiry(data) {
+      return data.keys().hasAll([
+          'userId',
+          'name',
+          'email',
+          'location',
+          'inquiryType',
+          'message',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'email',
+          'phone',
+          'location',
+          'organization',
+          'inquiryType',
+          'budgetOrTimeline',
+          'message',
+          'status',
+          'preferredDateTime',
+          'googleFormSubmitted',
+          'gmailAlertSent',
+          'googleTaskCreated',
+          'calendarEventLink',
+          'contactLabeled',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidString(data.name, 1, 150)
+        && isValidString(data.email, 3, 150)
+        && isOptionalString(data, 'phone', 50)
+        && isValidString(data.location, 1, 150)
+        && isOptionalString(data, 'organization', 150)
+        && data.inquiryType in ['employer', 'contract', 'portfolio_build']
+        && isOptionalString(data, 'budgetOrTimeline', 150)
+        && isValidString(data.message, 0, 4000)
+        && data.status in ['New', 'Contacted', 'Scheduled', 'Archived']
+        && isOptionalString(data, 'preferredDateTime', 64)
+        && isOptionalBool(data, 'googleFormSubmitted')
+        && isOptionalBool(data, 'gmailAlertSent')
+        && isOptionalBool(data, 'googleTaskCreated')
+        && isOptionalString(data, 'calendarEventLink', 512)
+        && isOptionalBool(data, 'contactLabeled')
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Collection: /formConfigs/{configId}
+    match /formConfigs/{configId} {
+      allow get: if isValidId(configId) && isOwner(existing().userId);
+      allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidFormConfig(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidFormConfig(incoming())
+        && isOwner(existing().userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'formId',
+          'responderUri',
+          'title',
+          'createdByEmail',
+          'sourceType',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(configId) && isOwner(existing().userId);
+    }
+
+    // Collection: /consultations/{ticketId}
+    match /consultations/{ticketId} {
+      allow get: if isValidId(ticketId) && isOwner(existing().userId);
+      allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(ticketId)
+        && isValidConsultation(incoming())
+        && incoming().status in ['Pending Review', 'Scheduled']
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(ticketId)
+        && isValidConsultation(incoming())
+        && isOwner(existing().userId)
+        && existing().status != 'Completed'
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'preferredDateTime',
+            'googleFormSubmitted',
+            'gmailAlertSent',
+            'googleTaskCreated',
+            'calendarEventLink',
+            'contactLabeled',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(ticketId) && isOwner(existing().userId);
+    }
+
+    // Collection: /hireInquiries/{inquiryId}
+    match /hireInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isOwner(existing().userId);
+      allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && isValidHireInquiry(incoming())
+        && incoming().status in ['New', 'Scheduled']
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && isValidHireInquiry(incoming())
+        && isOwner(existing().userId)
+        && existing().status != 'Archived'
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'preferredDateTime',
+            'googleFormSubmitted',
+            'gmailAlertSent',
+            'googleTaskCreated',
+            'calendarEventLink',
+            'contactLabeled',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(inquiryId) && isOwner(existing().userId);
+    }
+  }
+}

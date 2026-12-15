@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, X, Send, CheckCircle2, ShieldCheck, Sparkles, MonitorCheck } from 'lucide-react';
+import { FileSpreadsheet, X, Send, ShieldCheck, Calendar, Clock } from 'lucide-react';
 import { JekyllTheme } from '../types';
+
+export interface GoogleFormModalSubmission {
+  name: string;
+  email: string;
+  phone: string;
+  remoteOnly: boolean;
+  category: string;
+  details: string;
+  preferredDateTime?: string;
+}
 
 interface GoogleFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: {
-    name: string;
-    email: string;
-    phone: string;
-    remoteOnly: boolean;
-    category: string;
-    details: string;
-  }) => void;
+  onSubmit: (data: GoogleFormModalSubmission) => void;
   currentTheme: JekyllTheme;
   formResponderUri?: string | null;
 }
@@ -29,28 +32,25 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
   const [phone, setPhone] = useState('');
   const [remoteChoice, setRemoteChoice] = useState<'yes' | 'no'>('no');
   const [category, setCategory] = useState('repair');
+  const [preferredDateTime, setPreferredDateTime] = useState('');
   const [details, setDetails] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !phone) return;
+    if (!name.trim() || !email.trim() || !phone.trim()) return;
 
-    setIsSubmitting(true);
-    setTimeout(() => {
-      onSubmit({
-        name,
-        email,
-        phone,
-        remoteOnly: remoteChoice === 'yes',
-        category,
-        details,
-      });
-      setIsSubmitting(false);
-      onClose();
-    }, 300);
+    onSubmit({
+      name: name.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      remoteOnly: remoteChoice === 'yes',
+      category,
+      details: details.trim(),
+      preferredDateTime: preferredDateTime.trim() || undefined,
+    });
+    onClose();
   };
 
   return (
@@ -67,25 +67,26 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
                 <FileSpreadsheet className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">
-                    Official Google Form Intake
+                    Google Forms + Workspace Sync
                   </span>
                   <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" />
-                    Verified Pure Computers
+                    Pure Computers
                   </span>
                 </div>
                 <h3 className="text-xl font-mono font-bold text-slate-100 mt-1">
                   Pure Computers Service Request Form
                 </h3>
                 <p className="text-xs font-sans text-slate-400">
-                  Submissions directly trigger instant confirmation toasts, follow-up notifications, and Google Tasks sync.
+                  Saves to Google Forms, emails your Workspace inbox, creates a reply Task, labels contact under &ldquo;Customers from form&rdquo;, and optionally books a 30-min Calendar event.
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={onClose}
               className="p-1.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
             >
@@ -95,21 +96,20 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
 
           {formResponderUri && (
             <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-xs font-mono text-purple-300 flex items-center justify-between">
-              <span>Google Form Responder URL Active</span>
+              <span>Linked Google Form Active</span>
               <a
                 href={formResponderUri}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline hover:text-purple-200 font-bold"
               >
-                View on Google Forms
+                Open on Google Forms
               </a>
             </div>
           )}
 
           {/* Form Questions */}
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Question 1: Name */}
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
               <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1">
                 <span>1. What is your full name?</span>
@@ -125,46 +125,45 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
               />
             </div>
 
-            {/* Question 2: Email */}
-            <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1">
-                <span>2. Email Address</span>
-                <span className="text-rose-400">*</span>
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. alex@example.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1">
+                  <span>2. Email Address</span>
+                  <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. alex@example.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
+                />
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1">
+                  <span>3. Phone Number</span>
+                  <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. (585) 555-0199"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
+                />
+              </div>
             </div>
 
-            {/* Question 3: Phone Number */}
-            <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1">
-                <span>3. Phone Number</span>
-                <span className="text-rose-400">*</span>
-              </label>
-              <input
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g. (585) 555-0199"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
-              />
-            </div>
-
-            {/* Question 4: Remote Tech Support Only */}
             <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
               <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1">
                 <span>4. Do you only want remote tech support?</span>
                 <span className="text-rose-400">*</span>
               </label>
-              <div className="space-y-2 text-xs font-mono">
-                <label className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-purple-500/50 cursor-pointer transition-colors">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+                <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-purple-500/50 cursor-pointer transition-colors">
                   <input
                     type="radio"
                     name="remoteChoice"
@@ -173,13 +172,10 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
                     onChange={() => setRemoteChoice('yes')}
                     className="accent-purple-500"
                   />
-                  <div className="flex flex-col">
-                    <span className="text-slate-200 font-bold">Yes - Remote Only</span>
-                    <span className="text-[11px] font-sans text-slate-400">Virtual screen share diagnostics, software repair &amp; IT troubleshooting</span>
-                  </div>
+                  <span className="text-slate-200 font-bold">Yes - Remote Only</span>
                 </label>
 
-                <label className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-purple-500/50 cursor-pointer transition-colors">
+                <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-purple-500/50 cursor-pointer transition-colors">
                   <input
                     type="radio"
                     name="remoteChoice"
@@ -188,35 +184,59 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
                     onChange={() => setRemoteChoice('no')}
                     className="accent-purple-500"
                   />
-                  <div className="flex flex-col">
-                    <span className="text-slate-200 font-bold">No - On-Site / Drop-Off Preferred</span>
-                    <span className="text-[11px] font-sans text-slate-400">Physical hardware inspection, bench assembly, or workshop drop-off</span>
-                  </div>
+                  <span className="text-slate-200 font-bold">No - On-Site / Drop-Off</span>
                 </label>
               </div>
             </div>
 
-            {/* Question 5: Service Needed */}
-            <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <label className="text-xs font-mono font-bold text-slate-200">
-                5. Service Category
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
-              >
-                <option value="build">Custom PC Build &amp; Thermal Engineering</option>
-                <option value="repair">Hardware Diagnostics &amp; Repair</option>
-                <option value="it">Managed IT &amp; Network Setup</option>
-                <option value="data">Data Recovery &amp; Storage Array Migration</option>
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <label className="text-xs font-mono font-bold text-slate-200">
+                  5. Service Category
+                </label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
+                >
+                  <option value="build">Custom PC Build &amp; Thermal Engineering</option>
+                  <option value="repair">Hardware Diagnostics &amp; Repair</option>
+                  <option value="it">Managed IT &amp; Network Setup</option>
+                  <option value="data">Data Recovery &amp; Storage Array</option>
+                </select>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-sky-400" />
+                  <span>6. Callback / Work Date (30-min)</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="datetime-local"
+                    value={preferredDateTime}
+                    onChange={(e) => setPreferredDateTime(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono text-slate-100 focus:border-sky-500 outline-none"
+                  />
+                  {preferredDateTime && (
+                    <button
+                      type="button"
+                      onClick={() => setPreferredDateTime('')}
+                      className="text-[11px] font-mono text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <p className="text-[10px] font-sans text-slate-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Optional — schedules 30-min Google Calendar event
+                </p>
+              </div>
             </div>
 
-            {/* Question 6: Issue Description */}
             <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
               <label className="text-xs font-mono font-bold text-slate-200">
-                6. Issue Description / Preferred Hardware Specs
+                7. Issue Description / Preferred Hardware Specs
               </label>
               <textarea
                 rows={3}
@@ -239,11 +259,10 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
 
               <button
                 type="submit"
-                disabled={isSubmitting}
                 className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-600 hover:from-purple-500 hover:to-sky-500 text-white font-mono text-xs font-bold shadow-xl flex items-center gap-2 cursor-pointer transition-all"
               >
                 <Send className="w-4 h-4" />
-                <span>{isSubmitting ? 'Submitting to Google Form...' : 'Submit Google Form Request'}</span>
+                <span>Review &amp; Submit to Workspace</span>
               </button>
             </div>
           </form>

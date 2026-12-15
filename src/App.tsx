@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { Component, useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { jekyllThemes, profileData } from './data/profileData';
 import { JekyllTheme, PortfolioTabId } from './types';
 import { Header } from './components/Header';
@@ -8,34 +8,116 @@ import { Footer } from './components/Footer';
 import { ToastProvider } from './context/ToastContext';
 import { ToastContainer } from './components/Toast';
 
-const AboutMePage = lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  retries = 3,
+  delayMs = 500
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  });
+}
+
+interface TabErrorBoundaryProps {
+  children: React.ReactNode;
+  resetKey: string;
+}
+
+interface TabErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+const BaseComponent = Component as unknown as {
+  new (props: TabErrorBoundaryProps): {
+    props: TabErrorBoundaryProps;
+    state: TabErrorBoundaryState;
+    setState: (state: Partial<TabErrorBoundaryState>) => void;
+  };
+};
+
+class TabErrorBoundary extends BaseComponent {
+  constructor(props: TabErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error): TabErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error?.message || 'Unable to load this section.',
+    };
+  }
+
+  componentDidUpdate(prevProps: TabErrorBoundaryProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="max-w-xl mx-auto my-12 p-6 rounded-2xl bg-slate-900/90 border border-slate-800 text-center space-y-4 shadow-xl">
+          <p className="text-sm font-mono font-bold text-slate-100">
+            Could not load this view right now.
+          </p>
+          <p className="text-xs font-mono text-slate-400 break-words">
+            {this.state.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold cursor-pointer transition-colors"
+          >
+            Reload View
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const AboutMePage = lazyWithRetry(() =>
   import('./components/AboutMePage').then((m) => ({ default: m.AboutMePage }))
 );
-const CvResume = lazy(() =>
+const CvResume = lazyWithRetry(() =>
   import('./components/CvResume').then((m) => ({ default: m.CvResume }))
 );
-const PureComputersPage = lazy(() =>
+const PureComputersPage = lazyWithRetry(() =>
   import('./components/PureComputersPage').then((m) => ({ default: m.PureComputersPage }))
 );
-const PortfolioWorksPage = lazy(() =>
+const PortfolioWorksPage = lazyWithRetry(() =>
   import('./components/PortfolioWorksPage').then((m) => ({ default: m.PortfolioWorksPage }))
 );
-const MusicPage = lazy(() =>
+const MusicPage = lazyWithRetry(() =>
   import('./components/MusicPage').then((m) => ({ default: m.MusicPage }))
 );
-const HireMePage = lazy(() =>
+const HireMePage = lazyWithRetry(() =>
   import('./components/HireMePage').then((m) => ({ default: m.HireMePage }))
 );
-const TerminalModal = lazy(() =>
+const TerminalModal = lazyWithRetry(() =>
   import('./components/TerminalModal').then((m) => ({ default: m.TerminalModal }))
 );
-const QrCodeModal = lazy(() =>
+const QrCodeModal = lazyWithRetry(() =>
   import('./components/QrCodeModal').then((m) => ({ default: m.QrCodeModal }))
 );
-const PhotoCarouselModal = lazy(() =>
+const PhotoCarouselModal = lazyWithRetry(() =>
   import('./components/PhotoCarouselModal').then((m) => ({ default: m.PhotoCarouselModal }))
 );
-const AIAssistantWidget = lazy(() =>
+const AIAssistantWidget = lazyWithRetry(() =>
   import('./components/assistant/AIAssistantWidget').then((m) => ({ default: m.AIAssistantWidget }))
 );
 
@@ -63,6 +145,8 @@ const HASH_ALIASES: Record<string, PortfolioTabId> = {
   cases: 'cases',
   hire: 'hire',
   'hire-me': 'hire',
+  contact: 'hire',
+  'contact-me': 'hire',
   'custom-portfolio': 'hire',
 };
 
@@ -114,6 +198,14 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  // Warm the CV & Resume module quietly after initial paint so switching tabs is instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('./components/CvResume').catch(() => {});
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, []);
+
   const handleOpenQr = (url?: string, title?: string) => {
     setQrModalData({
       isOpen: true,
@@ -152,55 +244,57 @@ export default function App() {
           />
         )}
 
-        <Suspense fallback={<TabLoadingFallback />}>
-          {activeTab === 'about' && (
-            <AboutMePage
-              currentTheme={currentTheme}
-              onOpenTerminal={() => setIsTerminalOpen(true)}
-              onOpenQr={() => handleOpenQr()}
-              onOpenGallery={() => setIsGalleryOpen(true)}
-              onNavigateTab={setActiveTab}
-            />
-          )}
+        <TabErrorBoundary resetKey={activeTab}>
+          <Suspense fallback={<TabLoadingFallback />}>
+            {activeTab === 'about' && (
+              <AboutMePage
+                currentTheme={currentTheme}
+                onOpenTerminal={() => setIsTerminalOpen(true)}
+                onOpenQr={() => handleOpenQr()}
+                onOpenGallery={() => setIsGalleryOpen(true)}
+                onNavigateTab={setActiveTab}
+              />
+            )}
 
-          {activeTab === 'purecomp' && (
-            <PureComputersPage
-              currentTheme={currentTheme}
-              onOpenTerminal={() => setIsTerminalOpen(true)}
-            />
-          )}
+            {activeTab === 'purecomp' && (
+              <PureComputersPage
+                currentTheme={currentTheme}
+                onOpenTerminal={() => setIsTerminalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'portfolio' && (
-            <PortfolioWorksPage
-              currentTheme={currentTheme}
-              onOpenTerminal={() => setIsTerminalOpen(true)}
-            />
-          )}
+            {activeTab === 'portfolio' && (
+              <PortfolioWorksPage
+                currentTheme={currentTheme}
+                onOpenTerminal={() => setIsTerminalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'music' && (
-            <MusicPage
-              currentTheme={currentTheme}
-              onOpenTerminal={() => setIsTerminalOpen(true)}
-              onOpenCustomQr={(url, title) => handleOpenQr(url, title)}
-            />
-          )}
+            {activeTab === 'music' && (
+              <MusicPage
+                currentTheme={currentTheme}
+                onOpenTerminal={() => setIsTerminalOpen(true)}
+                onOpenCustomQr={(url, title) => handleOpenQr(url, title)}
+              />
+            )}
 
-          {activeTab === 'resume' && (
-            <CvResume
-              currentTheme={currentTheme}
-              onOpenTerminal={() => setIsTerminalOpen(true)}
-              onOpenGallery={() => setIsGalleryOpen(true)}
-            />
-          )}
+            {activeTab === 'resume' && (
+              <CvResume
+                currentTheme={currentTheme}
+                onOpenTerminal={() => setIsTerminalOpen(true)}
+                onOpenGallery={() => setIsGalleryOpen(true)}
+              />
+            )}
 
-          {activeTab === 'hire' && (
-            <HireMePage
-              currentTheme={currentTheme}
-              initialInquiryType={hirePreset}
-              onNavigateTab={setActiveTab}
-            />
-          )}
-        </Suspense>
+            {activeTab === 'hire' && (
+              <HireMePage
+                currentTheme={currentTheme}
+                initialInquiryType={hirePreset}
+                onNavigateTab={setActiveTab}
+              />
+            )}
+          </Suspense>
+        </TabErrorBoundary>
 
         {activeTab === 'cases' && (
           <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">

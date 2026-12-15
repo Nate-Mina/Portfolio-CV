@@ -658,6 +658,213 @@ app.post('/api/hire-inquiry', async (req: Request, res: Response) => {
   }
 });
 
+// Helper: Extract entry IDs and question labels from a public Google Form viewform page
+function normalizeGoogleFormResponderUrl(rawUrlOrId: string): string | null {
+  const trimmed = rawUrlOrId.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('https://docs.google.com/forms/') || trimmed.startsWith('https://forms.gle/')) {
+    return trimmed.replace(/\/edit(\?.*)?$/, '/viewform').replace(/\/formResponse(\?.*)?$/, '/viewform');
+  }
+  if (/^[a-zA-Z0-9_-]{12,}$/.test(trimmed)) {
+    return `https://docs.google.com/forms/d/${trimmed}/viewform`;
+  }
+  return null;
+}
+
+app.post('/api/forms/submit-entry', async (req: Request, res: Response) => {
+  try {
+    const { responderUri, formId, answers } = req.body || {};
+    const targetViewUrl = normalizeGoogleFormResponderUrl(String(responderUri || formId || ''));
+    if (!targetViewUrl) {
+      res.status(400).json({ submitted: false, error: 'Valid Google Form URL or ID is required.' });
+      return;
+    }
+
+    const answerRecord: Record<string, string> =
+      answers && typeof answers === 'object' ? answers : {};
+
+    // Fetch public viewform HTML to discover entry.<id> fields
+    const htmlRes = await fetch(targetViewUrl, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; PureComputersWorkspaceSync/1.0)',
+        Accept: 'text/html',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!htmlRes.ok) {
+      res.json({
+        submitted: false,
+        reason: `Google Form responder returned status ${htmlRes.status}`,
+      });
+      return;
+    }
+
+    const finalViewUrl = htmlRes.url || targetViewUrl;
+    const html = await htmlRes.text();
+
+    // Parse FB_PUBLIC_LOAD_DATA_ array safely using bracket depth matching
+    const marker = 'var FB_PUBLIC_LOAD_DATA_ = ';
+    const startIdx = html.indexOf(marker);
+    const extractedFields: Array<{ entryId: string; title: string; options: string[] }> = [];
+
+    if (startIdx !== -1) {
+      const arrayStart = html.indexOf('[', startIdx);
+      if (arrayStart !== -1) {
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        let arrayEnd = -1;
+        for (let i = arrayStart; i < html.length; i++) {
+          const ch = html[i];
+          if (escaped) {
+            escaped = false;
+            continue;
+          }
+          if (ch === '\\' && inString) {
+            escaped = true;
+            continue;
+          }
+          if (ch === '"') {
+            inString = !inString;
+            continue;
+          }
+          if (!inString) {
+            if (ch === '[') depth++;
+            else if (ch === ']') {
+              depth--;
+              if (depth === 0) {
+                arrayEnd = i + 1;
+                break;
+              }
+            }
+          }
+        }
+        if (arrayEnd !== -1) {
+          try {
+            const parsed = JSON.parse(html.slice(arrayStart, arrayEnd));
+            const items = parsed?.[1]?.[1];
+            if (Array.isArray(items)) {
+              for (const item of items) {
+                const title = typeof item?.[1] === 'string' ? item[1] : '';
+                const questionMeta = item?.[4]?.[0];
+                const entryNum = questionMeta?.[0];
+                const rawOptions = Array.isArray(questionMeta?.[1]) ? questionMeta[1] : [];
+                const options = rawOptions
+                  .map((o: any) => (typeof o?.[0] === 'string' ? o[0] : ''))
+                  .filter(Boolean);
+                if (entryNum) {
+                  extractedFields.push({
+                    entryId: `entry.${entryNum}`,
+                    title,
+                    options,
+                  });
+                }
+              }
+            }
+          } catch {
+            // Fall back to regex inspection below if structure differs
+          }
+        }
+      }
+    }
+
+    const formResponseUrl = finalViewUrl.replace(/\/viewform(\?.*)?$/i, '/formResponse');
+    const bodyParams = new URLSearchParams();
+
+    // Map question titles intelligently to normalized answers
+    const pickValueForQuestion = (title: string, options: string[]): string | null => {
+      const lower = title.toLowerCase();
+      let candidate = '';
+      if (lower.includes('name')) candidate = answerRecord.name || '';
+      else if (lower.includes('email')) candidate = answerRecord.email || '';
+      else if (lower.includes('phone')) candidate = answerRecord.phone || '';
+      else if (lower.includes('remote')) {
+        const wantsRemote = String(answerRecord.remoteOnly || '').toLowerCase() === 'true' ||
+          String(answerRecord.remoteOnly || '').toLowerCase().includes('yes');
+        if (options.length > 0) {
+          const match = options.find((opt) =>
+            wantsRemote ? opt.toLowerCase().includes('yes') || opt.toLowerCase().includes('remote') : opt.toLowerCase().includes('no')
+          );
+          candidate = match || options[0];
+        } else {
+          candidate = wantsRemote ? 'Yes - Remote only' : 'No - On-site / In-shop preferred';
+        }
+      } else if (lower.includes('location') || lower.includes('where')) {
+        candidate = answerRecord.location || '';
+      } else if (lower.includes('company') || lower.includes('organization')) {
+        candidate = answerRecord.organization || '';
+      } else if (lower.includes('category') || lower.includes('service') || lower.includes('inquiry')) {
+        const rawCat = (answerRecord.categoryLabel || answerRecord.category || '').toLowerCase();
+        if (options.length > 0) {
+          const match =
+            options.find((o) => o.toLowerCase().includes(rawCat)) ||
+            options.find((o) => rawCat && rawCat.split(/\s+/).some((w) => w.length > 3 && o.toLowerCase().includes(w))) ||
+            options[0];
+          candidate = match;
+        } else {
+          candidate = answerRecord.categoryLabel || answerRecord.category || '';
+        }
+      } else if (lower.includes('budget') || lower.includes('timeline') || lower.includes('role')) {
+        candidate = answerRecord.budgetOrTimeline || '';
+      } else if (lower.includes('date') || lower.includes('callback') || lower.includes('schedule') || lower.includes('time')) {
+        candidate = answerRecord.preferredDateTime || 'Not specified';
+      } else if (lower.includes('detail') || lower.includes('issue') || lower.includes('message') || lower.includes('description')) {
+        candidate = answerRecord.details || '';
+      }
+
+      if (!candidate && options.length > 0) {
+        candidate = options[0];
+      }
+      return candidate ? String(candidate).slice(0, 3900) : null;
+    };
+
+    for (const field of extractedFields) {
+      const val = pickValueForQuestion(field.title, field.options);
+      if (val !== null) {
+        bodyParams.append(field.entryId, val);
+      }
+    }
+
+    if (html.includes('name="emailAddress"') && answerRecord.email) {
+      bodyParams.append('emailAddress', String(answerRecord.email));
+    }
+
+    if (extractedFields.length === 0) {
+      res.json({
+        submitted: false,
+        reason: 'Could not detect public entry fields on the Google Form. Open the form directly or ensure link-sharing is enabled.',
+        responderUri: finalViewUrl,
+      });
+      return;
+    }
+
+    const submitRes = await fetch(formResponseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'Mozilla/5.0 (compatible; PureComputersWorkspaceSync/1.0)',
+      },
+      body: bodyParams.toString(),
+      signal: AbortSignal.timeout(8000),
+    });
+
+    res.json({
+      submitted: submitRes.ok || submitRes.status === 200,
+      status: submitRes.status,
+      fieldsMapped: extractedFields.length,
+      responderUri: finalViewUrl,
+    });
+  } catch (err: any) {
+    console.warn('Error submitting to Google Form responder:', err);
+    res.json({
+      submitted: false,
+      error: err?.message || 'Unable to submit to Google Form responder endpoint.',
+    });
+  }
+});
+
 // Setup Live WebSocket Server on /api/assistant/live
 const wss = new WebSocketServer({ noServer: true });
 
@@ -885,4 +1092,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
