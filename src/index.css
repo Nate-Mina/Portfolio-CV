@@ -89,3 +89,289 @@ header#main-header,
   position: sticky !important;
   top: calc(var(--portfolio-header-height, 65px) + 5.5rem) !important;
 }
+
+/* Per-Theme Light Mode Design Tokens (grounded tones, crisp structural borders) */
+[data-theme="light"] {
+  --lm-canvas: #d5dde8;
+  --lm-card: #eef2f7;
+  --lm-card-elevated: #f4f7fb;
+  --lm-inset: #e0e7f1;
+  --lm-inset-deep: #d2dbe8;
+  --lm-hover: #c9d4e3;
+  --lm-input: #f7f9fc;
+  --lm-header: rgba(232, 238, 246, 0.94);
+  --lm-border: #8fa1b8;
+  --lm-border-subtle: #a7b6ca;
+  --lm-border-strong: #64748b;
+  --lm-text: #0f172a;
+  --lm-text-body: #1e293b;
+  --lm-text-muted: #334155;
+  --lm-text-subtle: #475569;
+  --lm-card-shadow: 0 4px 18px -2px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme-id="paper"] {
+  --lm-canvas: #d8cfc0;
+  --lm-card: #f1ebe0;
+  --lm-card-elevated: #f6f1e8;
+  --lm-inset: #e4dccd;
+  --lm-inset-deep: #d7cdbb;
+  --lm-hover: #ccc0ab;
+  --lm-input: #f8f4ec;
+  --lm-header: rgba(236, 229, 217, 0.94);
+  --lm-border: #a3957f;
+  --lm-border-subtle: #b7aa96;
+  --lm-border-strong: #736552;
+  --lm-text: #1c1917;
+  --lm-text-body: #292524;
+  --lm-text-muted: #44403c;
+  --lm-text-subtle: #57534e;
+  --lm-card-shadow: 0 4px 18px -2px rgba(28, 25, 23, 0.1), 0 1px 3px rgba(28, 25, 23, 0.08);
+}
+
+[data-theme-id="alabaster"] {
+  --lm-canvas: #cfd9e6;
+  --lm-card: #e8eff7;
+  --lm-card-elevated: #f0f5fb;
+  --lm-inset: #dbe5f1;
+  --lm-inset-deep: #ccd9e8;
+  --lm-hover: #c1d0e3;
+  --lm-input: #f4f8fc;
+  --lm-header: rgba(226, 234, 245, 0.94);
+  --lm-border: #8499b5;
+  --lm-border-subtle: #9eb0c8;
+  --lm-border-strong: #526784;
+  --lm-text: #0f172a;
+  --lm-text-body: #1e293b;
+  --lm-text-muted: #334155;
+  --lm-text-subtle: #475569;
+  --lm-card-shadow: 0 4px 18px -2px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+/* Global Light Mode Surfaces */
+[data-theme="light"] .bg-slate-950:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/95:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/90:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/85:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/80:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/70:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-950\/50:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-\[\#0b0f1f\]\/95:not(.music-gallery-wrapper *) {
+  background-color: var(--lm-card) !important;
+  box-shadow: var(--lm-card-shadow);
+}
+
+[data-theme="light"] header#portfolio-main-header {
+  background-color: var(--lm-header) !important;
+  border-color: var(--lm-border-strong) !important;
+}
+
+[data-theme="light"] .bg-slate-900:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-900\/95:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-900\/90:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-900\/85:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-900\/80:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-900\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-900\/50:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-\[\#0f152d\]\/90:not(.music-gallery-wrapper *) {
+  background-color: var(--lm-inset) !important;
+}
+
+[data-theme="light"] .bg-slate-800:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-800\/80:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-800\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-slate-700:not(.music-gallery-wrapper *) {
+  background-color: var(--lm-inset-deep) !important;
+}
+
+[data-theme="light"] .hover\:bg-slate-800:hover:not(.music-gallery-wrapper *),
+[data-theme="light"] .hover\:bg-slate-800\/60:hover:not(.music-gallery-wrapper *),
+[data-theme="light"] .hover\:bg-slate-700:hover:not(.music-gallery-wrapper *),
+[data-theme="light"] .hover\:bg-\[\#141b38\]:hover:not(.music-gallery-wrapper *) {
+  background-color: var(--lm-hover) !important;
+}
+
+/* Harmonized Tinted Surfaces (status callouts, card headers, badges) */
+[data-theme="light"] .bg-emerald-950\/30:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-emerald-950\/40:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-emerald-950\/70:not(.music-gallery-wrapper *) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+[data-theme="light"] .bg-sky-950\/50:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-sky-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-sky-950\/70:not(.music-gallery-wrapper *) {
+  background-color: rgba(14, 165, 233, 0.14) !important;
+}
+
+[data-theme="light"] .bg-purple-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-purple-950\/70:not(.music-gallery-wrapper *) {
+  background-color: rgba(147, 51, 234, 0.13) !important;
+}
+
+[data-theme="light"] .bg-amber-950\/40:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-amber-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-amber-950\/70:not(.music-gallery-wrapper *) {
+  background-color: rgba(217, 119, 6, 0.14) !important;
+}
+
+[data-theme="light"] .bg-red-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-red-950\/70:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-rose-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-rose-950\/70:not(.music-gallery-wrapper *) {
+  background-color: rgba(225, 29, 72, 0.13) !important;
+}
+
+[data-theme="light"] .bg-blue-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-blue-950\/70:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-pink-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-pink-950\/70:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-orange-950\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .bg-orange-950\/70:not(.music-gallery-wrapper *) {
+  background-color: rgba(59, 130, 246, 0.13) !important;
+}
+
+/* Comprehensive Structural & Accent Border Harmonization */
+[data-theme="light"] .border-slate-800:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-800\/90:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-800\/80:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-800\/70:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-800\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-800\/30:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-950:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-\[\#1e2746\]:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-\[\#212b4d\]:not(.music-gallery-wrapper *) {
+  border-color: var(--lm-border) !important;
+}
+
+[data-theme="light"] .border-slate-700:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-700\/80:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-700\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-700\/50:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-600:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-slate-600\/40:not(.music-gallery-wrapper *) {
+  border-color: var(--lm-border-strong) !important;
+}
+
+[data-theme="light"] .border-emerald-500\/20:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-emerald-500\/25:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-emerald-500\/30:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-emerald-500\/35:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-emerald-800\/60:not(.music-gallery-wrapper *) {
+  border-color: rgba(4, 120, 87, 0.42) !important;
+}
+
+[data-theme="light"] .border-sky-500\/20:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-sky-500\/30:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-sky-500\/40:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-sky-800\/60:not(.music-gallery-wrapper *) {
+  border-color: rgba(3, 105, 161, 0.42) !important;
+}
+
+[data-theme="light"] .border-purple-500\/20:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-purple-500\/30:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-purple-500\/40:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-purple-800\/60:not(.music-gallery-wrapper *) {
+  border-color: rgba(126, 34, 206, 0.38) !important;
+}
+
+[data-theme="light"] .border-amber-500\/20:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-amber-500\/40:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-amber-800\/60:not(.music-gallery-wrapper *) {
+  border-color: rgba(180, 83, 9, 0.45) !important;
+}
+
+[data-theme="light"] .border-red-800\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-rose-500\/30:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-rose-800\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-blue-800\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-pink-800\/60:not(.music-gallery-wrapper *),
+[data-theme="light"] .border-orange-800\/60:not(.music-gallery-wrapper *) {
+  border-color: var(--lm-border-strong) !important;
+}
+
+/* Light Mode Typography & Accent Legibility */
+[data-theme="light"] .text-slate-100:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-slate-200:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-zinc-100:not(.music-gallery-wrapper *) {
+  color: var(--lm-text) !important;
+}
+
+[data-theme="light"] .text-slate-300:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-zinc-300:not(.music-gallery-wrapper *) {
+  color: var(--lm-text-body) !important;
+}
+
+[data-theme="light"] .text-slate-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-zinc-400:not(.music-gallery-wrapper *) {
+  color: var(--lm-text-muted) !important;
+}
+
+[data-theme="light"] .text-slate-500:not(.music-gallery-wrapper *) {
+  color: var(--lm-text-subtle) !important;
+}
+
+[data-theme="light"] .text-emerald-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-emerald-300:not(.music-gallery-wrapper *) {
+  color: #065f46 !important;
+}
+
+[data-theme="light"] .text-sky-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-sky-300:not(.music-gallery-wrapper *) {
+  color: #0369a1 !important;
+}
+
+[data-theme="light"] .text-purple-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-purple-300:not(.music-gallery-wrapper *) {
+  color: #6b21a8 !important;
+}
+
+[data-theme="light"] .text-amber-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-amber-300:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-amber-100:not(.music-gallery-wrapper *) {
+  color: #92400e !important;
+}
+
+[data-theme="light"] .text-rose-300:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-rose-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-red-400:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-pink-300:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-orange-300:not(.music-gallery-wrapper *),
+[data-theme="light"] .text-blue-400:not(.music-gallery-wrapper *) {
+  color: #1e3a8a !important;
+}
+
+[data-theme="light"] .text-white:not(.music-gallery-wrapper *):not(button[class*="bg-emerald-"] *):not(button[class*="bg-sky-"] *):not(button[class*="bg-purple-"] *):not(button[class*="bg-red-"] *):not(button[class*="bg-blue-"] *):not(a[class*="bg-sky-"] *):not(a[class*="bg-emerald-"] *):not([class*="bg-gradient-to-r"] *):not([class*="bg-emerald-6"]):not([class*="bg-sky-6"]):not([class*="bg-purple-6"]):not([class*="bg-red-6"]):not([class*="bg-blue-6"]):not([class*="bg-[#0000"]) {
+  color: var(--lm-text) !important;
+}
+
+/* Preserve light text inside colored buttons/badges/promos in light mode */
+[data-theme="light"] button[class*="bg-emerald-"],
+[data-theme="light"] button[class*="bg-sky-"],
+[data-theme="light"] button[class*="bg-purple-"],
+[data-theme="light"] button[class*="bg-red-"],
+[data-theme="light"] button[class*="bg-blue-"],
+[data-theme="light"] a[class*="bg-sky-"],
+[data-theme="light"] a[class*="bg-emerald-"] {
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .promo-banner-preserve,
+[data-theme="light"] .promo-banner-preserve * {
+  color: #ecfdf5 !important;
+}
+
+[data-theme="light"] input:not(.music-gallery-wrapper *),
+[data-theme="light"] textarea:not(.music-gallery-wrapper *),
+[data-theme="light"] select:not(.music-gallery-wrapper *) {
+  color: var(--lm-text) !important;
+  background-color: var(--lm-input) !important;
+  border-color: var(--lm-border-strong) !important;
+}
+
+[data-theme="light"] input::placeholder,
+[data-theme="light"] textarea::placeholder {
+  color: var(--lm-text-subtle) !important;
+}
+

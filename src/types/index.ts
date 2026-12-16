@@ -1,4 +1,12 @@
-export type JekyllThemeId = 'midnight' | 'dracula' | 'chirpy' | 'cayman' | 'hacker';
+export type JekyllThemeId =
+  | 'midnight'
+  | 'dracula'
+  | 'chirpy'
+  | 'cayman'
+  | 'hacker'
+  | 'daylight'
+  | 'paper'
+  | 'alabaster';
 
 export type PortfolioTabId = 'links' | 'about' | 'purecomp' | 'portfolio' | 'resume' | 'music' | 'cases' | 'hire';
 
@@ -6,6 +14,7 @@ export interface JekyllTheme {
   id: JekyllThemeId;
   name: string;
   description: string;
+  isLight?: boolean;
   bgClass: string;
   cardBgClass: string;
   borderClass: string;

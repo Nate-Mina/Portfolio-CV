@@ -161,7 +161,16 @@ function getInitialTabFromUrl(): PortfolioTabId {
 }
 
 export default function App() {
-  const [currentTheme, setCurrentTheme] = useState<JekyllTheme>(jekyllThemes[0]);
+  const [currentTheme, setCurrentTheme] = useState<JekyllTheme>(() => {
+    try {
+      const savedId = localStorage.getItem('nate_selected_theme');
+      const matched = jekyllThemes.find((t) => t.id === savedId);
+      if (matched) return matched;
+    } catch {
+      // Ignore storage errors
+    }
+    return jekyllThemes[0];
+  });
   const [activeTab, setActiveTabState] = useState<PortfolioTabId>(getInitialTabFromUrl);
   const [hirePreset, setHirePreset] = useState<HireInquiryType>('contract');
   const [isTerminalOpen, setIsTerminalOpen] = useState(false);
@@ -170,6 +179,18 @@ export default function App() {
   });
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [assistantLaunchNonce, setAssistantLaunchNonce] = useState(0);
+
+  useEffect(() => {
+    const mode = currentTheme.isLight ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', mode);
+    document.documentElement.setAttribute('data-theme-id', currentTheme.id);
+    document.documentElement.style.colorScheme = mode;
+    try {
+      localStorage.setItem('nate_selected_theme', currentTheme.id);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [currentTheme]);
 
   const setActiveTab = useCallback((tab: PortfolioTabId) => {
     setActiveTabState(tab);
@@ -216,7 +237,13 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <div className={`min-h-screen ${currentTheme.bgClass} ${currentTheme.textPrimary} flex flex-col font-sans transition-colors duration-300 selection:bg-emerald-500 selection:text-slate-950`}>
+      <div
+        data-theme={currentTheme.isLight ? 'light' : 'dark'}
+        data-theme-id={currentTheme.id}
+        className={`min-h-screen ${currentTheme.bgClass} ${currentTheme.textPrimary} flex flex-col font-sans transition-colors duration-300 selection:bg-emerald-500 ${
+          currentTheme.isLight ? 'selection:text-white' : 'selection:text-slate-950'
+        }`}
+      >
       {/* Top Header & Jekyll Theme Switcher */}
       <Header
         currentTheme={currentTheme}

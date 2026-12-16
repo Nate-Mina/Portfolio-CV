@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Terminal, QrCode, Download, Sparkles, Code2, ExternalLink, Mail, Check, Briefcase, ArrowRight } from 'lucide-react';
+import { Terminal, QrCode, Download, Sparkles, Check, Briefcase, ArrowRight, ChevronDown, Sun, Moon } from 'lucide-react';
 import { JekyllTheme, PortfolioTabId } from '../types';
 import { jekyllThemes, profileData } from '../data/profileData';
 import { handleImageError } from '../utils/imageUtils';
@@ -30,12 +30,33 @@ export const Header: React.FC<HeaderProps> = ({
   const [downloaded, setDownloaded] = useState(false);
   const [isGlowing, setIsGlowing] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
+  const themePickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setIsGlowing(true);
     const timer = setTimeout(() => setIsGlowing(false), 800);
     return () => clearTimeout(timer);
   }, [currentTheme.id]);
+
+  useEffect(() => {
+    if (!showThemePicker) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (themePickerRef.current && !themePickerRef.current.contains(event.target as Node)) {
+        setShowThemePicker(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowThemePicker(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showThemePicker]);
 
   useEffect(() => {
     const updateHeaderHeight = () => {
@@ -75,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <>
       {/* Top Custom Portfolio Promo Banner (not frozen; scrolls with page) */}
-      <div className="w-full shrink-0 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-sky-950/90 border-b border-emerald-500/25">
+      <div className="w-full shrink-0 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-sky-950/90 border-b border-emerald-500/25 promo-banner-preserve">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex items-center justify-center">
           <button
             type="button"
@@ -252,50 +273,130 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden sm:inline">QR Share</span>
           </button>
 
-          {/* Theme Selector */}
-          <div className="relative">
+          {/* Themes Dropdown */}
+          <div className="relative" ref={themePickerRef}>
             <button
-              onClick={() => setShowThemePicker(!showThemePicker)}
-              className={`flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border text-xs font-mono transition-all duration-300 ${
+              type="button"
+              onClick={() => setShowThemePicker((prev) => !prev)}
+              aria-expanded={showThemePicker}
+              aria-haspopup="listbox"
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl border text-xs font-mono font-medium transition-all duration-300 cursor-pointer ${
+                currentTheme.isLight
+                  ? 'bg-[#e0e7f1] hover:bg-[#cbd5e1] text-slate-900 border-[#64748b]'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800'
+              } ${
                 isGlowing
-                  ? 'ring-2 ring-emerald-400 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.7)] scale-105 bg-slate-800'
-                  : 'border-slate-800'
+                  ? 'ring-2 ring-emerald-400 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.5)] scale-105'
+                  : ''
               }`}
-              title="Change Jekyll Theme"
+              title={`Current theme: ${currentTheme.name} — Click to switch light or dark themes`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden md:inline">{currentTheme.name}</span>
+              {currentTheme.isLight ? (
+                <Sun className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              )}
+              <span>Themes</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-75 transition-transform duration-200 ${
+                  showThemePicker ? 'rotate-180' : ''
+                }`}
+              />
             </button>
 
             {showThemePicker && (
-              <div className="absolute right-0 mt-2 w-60 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl z-50">
-                <div className="text-[11px] font-bold text-slate-400 px-2 py-1 uppercase tracking-wider font-mono">
-                  Select Theme
+              <div
+                role="listbox"
+                aria-label="Theme Selections"
+                className={`absolute right-0 mt-2 w-64 rounded-xl border p-2.5 shadow-2xl z-50 ${
+                  currentTheme.isLight
+                    ? 'border-[#64748b] bg-[#eef2f7] text-slate-900'
+                    : 'border-slate-700 bg-slate-900 text-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between px-2 py-1 border-b border-slate-800/30 mb-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider font-mono text-slate-400">
+                    Themes
+                  </span>
+                  <span className="text-[10px] font-mono text-emerald-500 font-semibold truncate max-w-[130px]">
+                    {currentTheme.name}
+                  </span>
                 </div>
-                <div className="space-y-1 mt-1">
-                  {jekyllThemes.map((theme) => (
-                    <button
-                      key={theme.id}
-                      onClick={() => {
-                        onSelectTheme(theme);
-                        setShowThemePicker(false);
-                      }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center justify-between ${
-                        currentTheme.id === theme.id
-                          ? 'bg-slate-800 text-emerald-400 font-semibold border border-emerald-500/30'
-                          : 'text-slate-300 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: theme.accentColor }}
-                        />
-                        <span>{theme.name}</span>
-                      </div>
-                      {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5" />}
-                    </button>
-                  ))}
+
+                {/* Light Mode Section */}
+                <div className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 text-amber-500 flex items-center gap-1.5">
+                  <Sun className="w-3 h-3" />
+                  <span>Light Mode</span>
+                </div>
+                <div className="space-y-1 mb-2">
+                  {jekyllThemes
+                    .filter((t) => t.isLight)
+                    .map((theme) => (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectTheme(theme);
+                          setShowThemePicker(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center justify-between cursor-pointer ${
+                          currentTheme.id === theme.id
+                            ? currentTheme.isLight
+                              ? 'bg-emerald-600/15 text-emerald-800 font-semibold border border-emerald-700/40'
+                              : 'bg-slate-800 text-emerald-400 font-semibold border border-emerald-500/30'
+                            : currentTheme.isLight
+                            ? 'text-slate-800 hover:bg-slate-300/60'
+                            : 'text-slate-300 hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded-full border border-slate-600/50 shrink-0"
+                            style={{ backgroundColor: theme.accentColor }}
+                          />
+                          <span className="truncate">{theme.name}</span>
+                        </div>
+                        {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    ))}
+                </div>
+
+                {/* Dark Mode Section */}
+                <div className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 text-sky-400 flex items-center gap-1.5 border-t border-slate-800/30 pt-2">
+                  <Moon className="w-3 h-3" />
+                  <span>Dark Mode</span>
+                </div>
+                <div className="space-y-1">
+                  {jekyllThemes
+                    .filter((t) => !t.isLight)
+                    .map((theme) => (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectTheme(theme);
+                          setShowThemePicker(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center justify-between cursor-pointer ${
+                          currentTheme.id === theme.id
+                            ? currentTheme.isLight
+                              ? 'bg-emerald-600/15 text-emerald-800 font-semibold border border-emerald-700/40'
+                              : 'bg-slate-800 text-emerald-400 font-semibold border border-emerald-500/30'
+                            : currentTheme.isLight
+                            ? 'text-slate-800 hover:bg-slate-300/60'
+                            : 'text-slate-300 hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: theme.accentColor }}
+                          />
+                          <span className="truncate">{theme.name}</span>
+                        </div>
+                        {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    ))}
                 </div>
               </div>
             )}
