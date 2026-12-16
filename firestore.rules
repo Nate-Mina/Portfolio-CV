@@ -32,6 +32,13 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == ownerUid;
     }
 
+    // Site owner verification strictly checks email_verified == true + verified Google email
+    function isSiteOwner() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in ['furtheraptitudes@gmail.com', 'natemina@gmail.com'];
+    }
+
     function isValidString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
@@ -109,6 +116,7 @@ service cloud.firestore {
           'googleTaskCreated',
           'calendarEventLink',
           'contactLabeled',
+          'webhookNotified',
           'createdAt',
           'updatedAt'
         ])
@@ -127,6 +135,7 @@ service cloud.firestore {
         && isOptionalBool(data, 'googleTaskCreated')
         && isOptionalString(data, 'calendarEventLink', 512)
         && isOptionalBool(data, 'contactLabeled')
+        && isOptionalBool(data, 'webhookNotified')
         && data.createdAt is timestamp
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
@@ -160,6 +169,7 @@ service cloud.firestore {
           'googleTaskCreated',
           'calendarEventLink',
           'contactLabeled',
+          'webhookNotified',
           'createdAt',
           'updatedAt'
         ])
@@ -180,13 +190,198 @@ service cloud.firestore {
         && isOptionalBool(data, 'googleTaskCreated')
         && isOptionalString(data, 'calendarEventLink', 512)
         && isOptionalBool(data, 'contactLabeled')
+        && isOptionalBool(data, 'webhookNotified')
         && data.createdAt is timestamp
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
-    // Collection: /formConfigs/{configId}
+    // Validation Blueprint: GuestIntakeSubmission
+    function isValidGuestIntake(data) {
+      return data.keys().hasAll([
+          'scope',
+          'name',
+          'email',
+          'category',
+          'categoryLabel',
+          'remoteOnly',
+          'details',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'scope',
+          'name',
+          'email',
+          'phone',
+          'location',
+          'organization',
+          'category',
+          'categoryLabel',
+          'remoteOnly',
+          'budgetOrTimeline',
+          'preferredDateTime',
+          'details',
+          'channel',
+          'meetUri',
+          'status',
+          'googleFormSubmitted',
+          'webhookNotified',
+          'ownerTaskSynced',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.scope in ['pure_computers', 'hire_me', 'meet_chat_request']
+        && isValidString(data.name, 1, 150)
+        && isValidString(data.email, 3, 150)
+        && isOptionalString(data, 'phone', 50)
+        && isOptionalString(data, 'location', 150)
+        && isOptionalString(data, 'organization', 150)
+        && isValidString(data.category, 1, 64)
+        && isValidString(data.categoryLabel, 1, 150)
+        && data.remoteOnly is bool
+        && isOptionalString(data, 'budgetOrTimeline', 150)
+        && isOptionalString(data, 'preferredDateTime', 64)
+        && isValidString(data.details, 0, 4000)
+        && (!('channel' in data) || data.channel in ['form', 'meet', 'chat'])
+        && isOptionalString(data, 'meetUri', 512)
+        && data.status in ['Pending Review', 'Reviewed', 'Scheduled', 'Archived']
+        && isOptionalBool(data, 'googleFormSubmitted')
+        && isOptionalBool(data, 'webhookNotified')
+        && isOptionalBool(data, 'ownerTaskSynced')
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validation Blueprint: VoiceConversationSession (with Pillar 5 Total Array Guarding)
+    function isValidVoiceSession(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'isGuest',
+          'durationSeconds',
+          'turnCount',
+          'escalationSuggested',
+          'summary',
+          'transcript',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'isGuest',
+          'visitorName',
+          'visitorEmail',
+          'visitorPhone',
+          'durationSeconds',
+          'turnCount',
+          'escalationSuggested',
+          'summary',
+          'transcript',
+          'status',
+          'webhookNotified',
+          'ownerTaskSynced',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.isGuest is bool
+        && (
+          (data.isGuest == true && data.ownerUid == 'guest')
+          || (data.isGuest == false && isVerifiedUser() && data.ownerUid == request.auth.uid)
+        )
+        && isOptionalString(data, 'visitorName', 150)
+        && isOptionalString(data, 'visitorEmail', 150)
+        && isOptionalString(data, 'visitorPhone', 50)
+        && data.durationSeconds is int
+        && data.durationSeconds >= 0
+        && data.durationSeconds <= 86400
+        && data.turnCount is int
+        && data.turnCount >= 1
+        && data.turnCount <= 80
+        && data.escalationSuggested is bool
+        && isValidString(data.summary, 1, 1000)
+        && data.transcript is list
+        && data.transcript.size() >= 1
+        && data.transcript.size() <= 80
+        && data.transcript[0] is string
+        && data.transcript[0].size() <= 700
+        && data.status in ['New', 'Reviewed', 'Archived']
+        && isOptionalBool(data, 'webhookNotified')
+        && isOptionalBool(data, 'ownerTaskSynced')
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validation Blueprint: OwnerNotification
+    function isValidOwnerNotification(data) {
+      return data.keys().hasAll([
+          'recipientEmail',
+          'sourceCollection',
+          'sourceDocId',
+          'sourceType',
+          'title',
+          'summary',
+          'visitorName',
+          'suggestedTaskTitle',
+          'needsGoogleTask',
+          'taskSynced',
+          'webhookDispatched',
+          'read',
+          'createdByUid',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientEmail',
+          'sourceCollection',
+          'sourceDocId',
+          'sourceType',
+          'title',
+          'summary',
+          'visitorName',
+          'visitorEmail',
+          'visitorPhone',
+          'suggestedTaskTitle',
+          'needsGoogleTask',
+          'taskSynced',
+          'googleTaskId',
+          'webhookDispatched',
+          'read',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.recipientEmail in ['furtheraptitudes@gmail.com', 'natemina@gmail.com']
+        && data.sourceCollection in ['consultations', 'hireInquiries', 'guestSubmissions', 'voiceSessions']
+        && isValidId(data.sourceDocId)
+        && data.sourceType in ['pure_computers', 'hire_me', 'ai_voice', 'meet_chat']
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.summary, 0, 1000)
+        && isValidString(data.visitorName, 1, 150)
+        && isOptionalString(data, 'visitorEmail', 150)
+        && isOptionalString(data, 'visitorPhone', 50)
+        && isValidString(data.suggestedTaskTitle, 1, 220)
+        && data.needsGoogleTask is bool
+        && data.taskSynced is bool
+        && isOptionalString(data, 'googleTaskId', 128)
+        && data.webhookDispatched is bool
+        && data.read is bool
+        && isValidId(data.createdByUid)
+        && (
+          data.createdByUid == 'guest'
+          || (isVerifiedUser() && data.createdByUid == request.auth.uid)
+          || isSiteOwner()
+        )
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Collection: /formConfigs/{configId} (Strictly Owner-Only)
     match /formConfigs/{configId} {
-      allow get: if isValidId(configId) && isOwner(existing().userId);
+      allow get: if isVerifiedUser()
+        && isValidId(configId)
+        && (
+          (resource == null && configId in [request.auth.uid + '_pure_computers', request.auth.uid + '_hire_me'])
+          || (resource != null && isOwner(existing().userId))
+        );
       allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(configId)
@@ -211,7 +406,7 @@ service cloud.firestore {
       allow delete: if isValidId(configId) && isOwner(existing().userId);
     }
 
-    // Collection: /consultations/{ticketId}
+    // Collection: /consultations/{ticketId} (Strictly Submitting User's Own Data)
     match /consultations/{ticketId} {
       allow get: if isValidId(ticketId) && isOwner(existing().userId);
       allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
@@ -228,22 +423,21 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'status',
-            'preferredDateTime',
-            'googleFormSubmitted',
-            'gmailAlertSent',
-            'googleTaskCreated',
-            'calendarEventLink',
-            'contactLabeled',
-            'updatedAt'
-          ])
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'preferredDateTime',
+          'googleFormSubmitted',
+          'gmailAlertSent',
+          'googleTaskCreated',
+          'calendarEventLink',
+          'contactLabeled',
+          'webhookNotified',
+          'updatedAt'
+        ]);
       allow delete: if isValidId(ticketId) && isOwner(existing().userId);
     }
 
-    // Collection: /hireInquiries/{inquiryId}
+    // Collection: /hireInquiries/{inquiryId} (Strictly Submitting User's Own Data)
     match /hireInquiries/{inquiryId} {
       allow get: if isValidId(inquiryId) && isOwner(existing().userId);
       allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
@@ -260,19 +454,100 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'status',
-            'preferredDateTime',
-            'googleFormSubmitted',
-            'gmailAlertSent',
-            'googleTaskCreated',
-            'calendarEventLink',
-            'contactLabeled',
-            'updatedAt'
-          ])
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'preferredDateTime',
+          'googleFormSubmitted',
+          'gmailAlertSent',
+          'googleTaskCreated',
+          'calendarEventLink',
+          'contactLabeled',
+          'webhookNotified',
+          'updatedAt'
+        ]);
       allow delete: if isValidId(inquiryId) && isOwner(existing().userId);
+    }
+
+    // Collection: /guestSubmissions/{submissionId}
+    // Create-only for optional-sign-in visitors; Zero reads by non-owners; Owner-only management
+    match /guestSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSiteOwner();
+      allow list: if isSiteOwner();
+      allow create: if isValidId(submissionId)
+        && isValidGuestIntake(incoming())
+        && incoming().status in ['Pending Review', 'Scheduled']
+        && incoming().createdAt == request.time;
+      allow update: if isSiteOwner()
+        && isValidId(submissionId)
+        && isValidGuestIntake(incoming())
+        && existing().status != 'Archived'
+        && incoming().scope == existing().scope
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'ownerTaskSynced',
+          'webhookNotified',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(submissionId) && isSiteOwner();
+    }
+
+    // Collection: /voiceSessions/{sessionId}
+    // Signed-in users strictly read/write ONLY their own sessions; guest logs are write-only and owner-readable
+    match /voiceSessions/{sessionId} {
+      allow get: if isValidId(sessionId)
+        && (isOwner(existing().ownerUid) || (existing().isGuest == true && isSiteOwner()));
+      allow list: if (isVerifiedUser() && existing().ownerUid == request.auth.uid)
+        || (isSiteOwner() && (existing().ownerUid == 'guest' || existing().isGuest == true));
+      allow create: if isValidId(sessionId)
+        && isValidVoiceSession(incoming())
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(sessionId)
+        && isValidVoiceSession(incoming())
+        && existing().status != 'Archived'
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().isGuest == existing().isGuest
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerUid) || (existing().isGuest == true && isSiteOwner()))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'webhookNotified',
+          'ownerTaskSynced',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(sessionId)
+        && (isOwner(existing().ownerUid) || (existing().isGuest == true && isSiteOwner()));
+    }
+
+    // Collection: /ownerNotifications/{notificationId}
+    // Atomic batched alert + Google Task queue: create-only during intake, strictly owner-only read/update/delete
+    match /ownerNotifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSiteOwner();
+      allow list: if isSiteOwner();
+      allow create: if isValidId(notificationId)
+        && isValidOwnerNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isSiteOwner()
+        && isValidId(notificationId)
+        && isValidOwnerNotification(incoming())
+        && incoming().recipientEmail == existing().recipientEmail
+        && incoming().sourceCollection == existing().sourceCollection
+        && incoming().sourceDocId == existing().sourceDocId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'read',
+          'taskSynced',
+          'googleTaskId',
+          'webhookDispatched',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(notificationId) && isSiteOwner();
     }
   }
 }

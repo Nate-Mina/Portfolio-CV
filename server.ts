@@ -865,6 +865,168 @@ app.post('/api/forms/submit-entry', async (req: Request, res: Response) => {
   }
 });
 
+// Unified Owner Notification Webhook & Task Trigger Relay
+const NOTIFICATIONS_LOG_FILE = path.join(STATS_DIR, 'notifications-log.json');
+let notificationsWriteQueue: Promise<void> = Promise.resolve();
+
+app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
+  try {
+    const {
+      eventType,
+      title,
+      summary,
+      visitorName,
+      visitorEmail,
+      visitorPhone,
+      scope,
+      suggestedTaskTitle,
+      meetUri,
+      preferredDateTime,
+      transcriptExcerpt,
+      sourceDocId,
+    } = req.body || {};
+
+    if (!title || !eventType) {
+      res.status(400).json({ error: 'eventType and title are required.' });
+      return;
+    }
+
+    const record = {
+      id: `notif_${Date.now()}`,
+      eventType: String(eventType).slice(0, 64),
+      scope: String(scope || eventType).slice(0, 64),
+      title: String(title).slice(0, 200),
+      summary: String(summary || '').slice(0, 1500),
+      visitorName: String(visitorName || 'Website Visitor').slice(0, 150),
+      visitorEmail: String(visitorEmail || '').slice(0, 150),
+      visitorPhone: String(visitorPhone || '').slice(0, 50),
+      suggestedTaskTitle: String(suggestedTaskTitle || `Follow up: ${title}`).slice(0, 220),
+      meetUri: meetUri ? String(meetUri).slice(0, 512) : '',
+      preferredDateTime: preferredDateTime ? String(preferredDateTime).slice(0, 64) : '',
+      transcriptExcerpt: Array.isArray(transcriptExcerpt)
+        ? transcriptExcerpt.slice(0, 20).map((line) => String(line).slice(0, 500))
+        : [],
+      sourceDocId: sourceDocId ? String(sourceDocId).slice(0, 128) : '',
+      ownerEmails: ['Furtheraptitudes@gmail.com', 'NateMina@gmail.com'],
+      createdAt: new Date().toISOString(),
+    };
+
+    notificationsWriteQueue = notificationsWriteQueue
+      .then(async () => {
+        await fs.promises.mkdir(STATS_DIR, { recursive: true });
+        let existing: any[] = [];
+        try {
+          const raw = await fs.promises.readFile(NOTIFICATIONS_LOG_FILE, 'utf8');
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) existing = parsed;
+        } catch {
+          // Initialize new log file
+        }
+        existing.unshift(record);
+        await fs.promises.writeFile(
+          NOTIFICATIONS_LOG_FILE,
+          JSON.stringify(existing.slice(0, 250), null, 2),
+          'utf8'
+        );
+      })
+      .catch((fsErr) => {
+        console.warn('Unable to persist notifications-log.json:', fsErr);
+      });
+    await notificationsWriteQueue;
+
+    // 1. Dispatch external webhook if OWNER_WEBHOOK_URL is configured (Google Apps Script, Chat Webhook, Discord/Slack, etc.)
+    let webhookDispatched = false;
+    const webhookUrl = process.env.OWNER_WEBHOOK_URL?.trim();
+    if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+      try {
+        const formattedText = [
+          `*${record.title}*`,
+          `From: ${record.visitorName}${record.visitorEmail ? ` (${record.visitorEmail})` : ''}${record.visitorPhone ? ` · ${record.visitorPhone}` : ''}`,
+          record.preferredDateTime ? `Requested Callback / Schedule: ${record.preferredDateTime}` : '',
+          record.meetUri ? `Google Meet Link: ${record.meetUri}` : '',
+          `Follow-up Task: ${record.suggestedTaskTitle}`,
+          record.summary ? `\n${record.summary}` : '',
+          record.transcriptExcerpt.length > 0
+            ? `\nTranscript Preview:\n${record.transcriptExcerpt.slice(0, 8).join('\n')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const hookRes = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({
+            ...record,
+            text: formattedText,
+            content: formattedText,
+          }),
+        });
+        webhookDispatched = hookRes.ok;
+      } catch (hookErr) {
+        console.warn('External OWNER_WEBHOOK_URL dispatch failed:', hookErr);
+      }
+    }
+
+    // 2. Dispatch optional transactional email alert if RESEND_API_KEY is configured
+    let emailDispatched = false;
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    if (resendKey) {
+      try {
+        const emailBody = [
+          record.title,
+          `==================================================`,
+          `Event: ${record.eventType}`,
+          `Visitor: ${record.visitorName}`,
+          record.visitorEmail ? `Email: ${record.visitorEmail}` : '',
+          record.visitorPhone ? `Phone: ${record.visitorPhone}` : '',
+          record.preferredDateTime ? `Callback / Schedule: ${record.preferredDateTime}` : '',
+          record.meetUri ? `Google Meet Space: ${record.meetUri}` : '',
+          `Google Task Created/Queued: ${record.suggestedTaskTitle}`,
+          ``,
+          record.summary,
+          record.transcriptExcerpt.length > 0
+            ? `\n--- AI Voice Transcript ---\n${record.transcriptExcerpt.join('\n')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const mailRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({
+            from: process.env.RESEND_FROM_EMAIL || 'Pure Computers Alerts <onboarding@resend.dev>',
+            to: ['Furtheraptitudes@gmail.com', 'NateMina@gmail.com'],
+            reply_to: record.visitorEmail || undefined,
+            subject: `[Alert] ${record.title} — ${record.visitorName}`,
+            text: emailBody,
+          }),
+        });
+        emailDispatched = mailRes.ok;
+      } catch (mailErr) {
+        console.warn('Resend notification dispatch failed:', mailErr);
+      }
+    }
+
+    res.json({
+      recorded: true,
+      id: record.id,
+      webhookConfigured: Boolean(webhookUrl),
+      webhookDispatched,
+      emailDispatched,
+    });
+  } catch (err: any) {
+    console.error('Error dispatching notification webhook:', err);
+    res.status(500).json({ recorded: false, error: err?.message || 'Webhook dispatch failed.' });
+  }
+});
+
 // Setup Live WebSocket Server on /api/assistant/live
 const wss = new WebSocketServer({ noServer: true });
 

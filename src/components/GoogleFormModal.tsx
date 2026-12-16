@@ -80,7 +80,7 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
                   Pure Computers Service Request Form
                 </h3>
                 <p className="text-xs font-sans text-slate-400">
-                  Saves to Google Forms, emails your Workspace inbox, creates a reply Task, labels contact under &ldquo;Customers from form&rdquo;, and optionally books a 30-min Calendar event.
+                  Ready-made service request form — no sign-in required. Saves to Firebase, notifies Nate immediately via webhook, creates a follow-up task, and optionally syncs with Google Calendar, Contacts &amp; Forms.
                 </p>
               </div>
             </div>
@@ -262,7 +262,7 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
                 className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-600 hover:from-purple-500 hover:to-sky-500 text-white font-mono text-xs font-bold shadow-xl flex items-center gap-2 cursor-pointer transition-all"
               >
                 <Send className="w-4 h-4" />
-                <span>Review &amp; Submit to Workspace</span>
+                <span>Submit Request</span>
               </button>
             </div>
           </form>

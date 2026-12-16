@@ -11,14 +11,31 @@ import {
   getDocFromServer,
   query,
   where,
+  orderBy,
+  limit,
+  startAfter,
+  writeBatch,
   serverTimestamp,
+  QueryDocumentSnapshot,
+  DocumentData,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-const configuredDbId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
-export const db = configuredDbId ? getFirestore(app, configuredDbId) : getFirestore(app);
+const PROVISIONED_FIRESTORE_DB_ID = 'ai-studio-nathanielminalin-4ddc3e10-71ec-4e9d-a061-f6073928ae3a';
+const configuredDbId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  PROVISIONED_FIRESTORE_DB_ID;
+export const db = getFirestore(app, configuredDbId);
 export const auth = getAuth(app);
+
+export const SITE_OWNER_EMAILS = ['furtheraptitudes@gmail.com', 'natemina@gmail.com'] as const;
+export const PRIMARY_OWNER_INBOX = 'furtheraptitudes@gmail.com';
+
+export function isSiteOwnerEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return SITE_OWNER_EMAILS.includes(email.trim().toLowerCase() as (typeof SITE_OWNER_EMAILS)[number]);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -101,6 +118,12 @@ function assertValidUid(uid: string): string {
   return clean;
 }
 
+export interface PaginatedResult<T> {
+  items: T[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
 export type FormConfigScope = 'pure_computers' | 'hire_me';
 
 export interface FormConfigRecord {
@@ -132,6 +155,7 @@ export interface ConsultationRequest {
   googleTaskCreated?: boolean;
   calendarEventLink?: string;
   contactLabeled?: boolean;
+  webhookNotified?: boolean;
   createdAt?: any;
   updatedAt?: any;
 }
@@ -154,12 +178,82 @@ export interface HireInquiryRecord {
   googleTaskCreated?: boolean;
   calendarEventLink?: string;
   contactLabeled?: boolean;
+  webhookNotified?: boolean;
   createdAt?: any;
   updatedAt?: any;
 }
 
+export interface GuestIntakeRecord {
+  id?: string;
+  scope: 'pure_computers' | 'hire_me' | 'meet_chat_request';
+  name: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  organization?: string;
+  category: string;
+  categoryLabel: string;
+  remoteOnly: boolean;
+  budgetOrTimeline?: string;
+  preferredDateTime?: string;
+  details: string;
+  channel?: 'form' | 'meet' | 'chat';
+  meetUri?: string;
+  status: 'Pending Review' | 'Reviewed' | 'Scheduled' | 'Archived';
+  googleFormSubmitted?: boolean;
+  webhookNotified?: boolean;
+  ownerTaskSynced?: boolean;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
+export interface VoiceSessionRecord {
+  id?: string;
+  ownerUid: string;
+  isGuest: boolean;
+  visitorName?: string;
+  visitorEmail?: string;
+  visitorPhone?: string;
+  durationSeconds: number;
+  turnCount: number;
+  escalationSuggested: boolean;
+  summary: string;
+  transcript: string[];
+  status: 'New' | 'Reviewed' | 'Archived';
+  webhookNotified?: boolean;
+  ownerTaskSynced?: boolean;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
+export interface OwnerNotificationRecord {
+  id?: string;
+  recipientEmail: 'furtheraptitudes@gmail.com' | 'natemina@gmail.com';
+  sourceCollection: 'consultations' | 'hireInquiries' | 'guestSubmissions' | 'voiceSessions';
+  sourceDocId: string;
+  sourceType: 'pure_computers' | 'hire_me' | 'ai_voice' | 'meet_chat';
+  title: string;
+  summary: string;
+  visitorName: string;
+  visitorEmail?: string;
+  visitorPhone?: string;
+  suggestedTaskTitle: string;
+  needsGoogleTask: boolean;
+  taskSynced: boolean;
+  googleTaskId?: string;
+  webhookDispatched: boolean;
+  read: boolean;
+  createdByUid: string;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
+// ============================================================================
+// Form Configuration (Eliminates unnecessary pre-write getDoc when cached)
+// ============================================================================
+
 export const saveFormConfig = async (
-  input: Omit<FormConfigRecord, 'id' | 'createdAt' | 'updatedAt'>
+  input: Omit<FormConfigRecord, 'id' | 'updatedAt'> & { existingCreatedAt?: any }
 ): Promise<FormConfigRecord> => {
   const userId = assertValidUid(input.userId);
   const scope: FormConfigScope = input.scope === 'hire_me' ? 'hire_me' : 'pure_computers';
@@ -178,8 +272,15 @@ export const saveFormConfig = async (
   const sourceType = input.sourceType === 'linked_existing' ? 'linked_existing' : 'auto_created';
 
   try {
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
+    let createdAtValue = input.existingCreatedAt || input.createdAt;
+    if (!createdAtValue) {
+      const existingSnap = await getDoc(docRef);
+      if (existingSnap.exists()) {
+        createdAtValue = existingSnap.data()?.createdAt;
+      }
+    }
+
+    if (createdAtValue) {
       await updateDoc(docRef, {
         formId: sanitizedFormId,
         responderUri,
@@ -210,6 +311,7 @@ export const saveFormConfig = async (
       title,
       createdByEmail,
       sourceType,
+      createdAt: createdAtValue || new Date(),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -232,22 +334,37 @@ export const fetchFormConfig = async (
   }
 };
 
-export const saveConsultationRequest = async (
-  req: Omit<ConsultationRequest, 'id' | 'createdAt' | 'updatedAt' | 'status'>
-): Promise<string> => {
+// ============================================================================
+// Batched Atomic Submissions (Record + OwnerNotification in 1 writeBatch)
+// ============================================================================
+
+export interface BatchNotificationMeta {
+  title: string;
+  summary: string;
+  suggestedTaskTitle: string;
+  googleTaskId?: string;
+  webhookDispatched: boolean;
+  sourceType?: 'pure_computers' | 'hire_me' | 'ai_voice' | 'meet_chat';
+}
+
+export const submitConsultationBatch = async (
+  req: Omit<ConsultationRequest, 'id' | 'createdAt' | 'updatedAt' | 'status'>,
+  notifMeta?: BatchNotificationMeta
+): Promise<{ docId: string; notificationId: string }> => {
   const userId = assertValidUid(req.userId);
   const validCategories = ['build', 'repair', 'it', 'data'] as const;
   const serviceCategory = validCategories.includes(req.serviceCategory)
     ? req.serviceCategory
     : 'repair';
 
-  const newDocRef = doc(collection(db, 'consultations'));
-  const path = `consultations/${newDocRef.id}`;
+  const ticketRef = doc(collection(db, 'consultations'));
+  const notifRef = doc(collection(db, 'ownerNotifications'));
+  const batch = writeBatch(db);
 
-  const payload: Record<string, unknown> = {
+  const ticketPayload: Record<string, unknown> = {
     userId,
-    userEmail: clampStr(req.userEmail, 150),
-    userName: clampStr(req.userName, 150),
+    userEmail: clampStr(req.userEmail, 150) || 'no-email@visitor.local',
+    userName: clampStr(req.userName, 150) || 'Visitor',
     serviceCategory,
     remoteOnly: Boolean(req.remoteOnly),
     details: clampStr(req.details, 4000),
@@ -257,59 +374,78 @@ export const saveConsultationRequest = async (
     gmailAlertSent: Boolean(req.gmailAlertSent),
     googleTaskCreated: Boolean(req.googleTaskCreated),
     contactLabeled: Boolean(req.contactLabeled),
+    webhookNotified: Boolean(req.webhookNotified ?? notifMeta?.webhookDispatched),
     createdAt: serverTimestamp(),
   };
 
   if (req.preferredDateTime) {
-    payload.preferredDateTime = clampStr(req.preferredDateTime, 64);
+    ticketPayload.preferredDateTime = clampStr(req.preferredDateTime, 64);
   }
   if (req.calendarEventLink) {
-    payload.calendarEventLink = clampStr(req.calendarEventLink, 512);
+    ticketPayload.calendarEventLink = clampStr(req.calendarEventLink, 512);
   }
 
+  batch.set(ticketRef, ticketPayload);
+
+  const notifPayload: Record<string, unknown> = {
+    recipientEmail: PRIMARY_OWNER_INBOX,
+    sourceCollection: 'consultations',
+    sourceDocId: ticketRef.id,
+    sourceType: notifMeta?.sourceType || 'pure_computers',
+    title: clampStr(notifMeta?.title || `New Pure Computers Request (${serviceCategory})`, 200),
+    summary: clampStr(notifMeta?.summary || req.details || 'Service inquiry', 1000),
+    visitorName: clampStr(req.userName, 150) || 'Visitor',
+    visitorEmail: clampStr(req.userEmail, 150),
+    visitorPhone: clampStr(req.phone, 50) || 'Not provided',
+    suggestedTaskTitle: clampStr(
+      notifMeta?.suggestedTaskTitle || `Reply to ${req.userName} — Pure Computers`,
+      220
+    ),
+    needsGoogleTask: true,
+    taskSynced: Boolean(req.googleTaskCreated || notifMeta?.googleTaskId),
+    webhookDispatched: Boolean(notifMeta?.webhookDispatched),
+    read: false,
+    createdByUid: userId,
+    createdAt: serverTimestamp(),
+  };
+  if (notifMeta?.googleTaskId) {
+    notifPayload.googleTaskId = clampStr(notifMeta.googleTaskId, 128);
+  }
+
+  batch.set(notifRef, notifPayload);
+
   try {
-    await setDoc(newDocRef, payload);
-    return newDocRef.id;
+    await batch.commit();
+    return { docId: ticketRef.id, notificationId: notifRef.id };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, `consultations/${ticketRef.id}`);
   }
 };
 
-export const fetchUserConsultations = async (userId: string): Promise<ConsultationRequest[]> => {
-  if (!userId || !ID_PATTERN.test(userId)) return [];
-  const path = 'consultations';
-  try {
-    const q = query(collection(db, path), where('userId', '==', userId));
-    const snapshot = await getDocs(q);
-    const results: ConsultationRequest[] = [];
-    snapshot.forEach((d) => {
-      results.push({ id: d.id, ...d.data() } as ConsultationRequest);
-    });
-    return results.sort((a, b) => {
-      const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-      const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-      return tb - ta;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-};
-
-export const saveHireInquiry = async (
-  req: Omit<HireInquiryRecord, 'id' | 'createdAt' | 'updatedAt' | 'status'>
+export const saveConsultationRequest = async (
+  req: Omit<ConsultationRequest, 'id' | 'createdAt' | 'updatedAt' | 'status'>
 ): Promise<string> => {
+  const { docId } = await submitConsultationBatch(req);
+  return docId;
+};
+
+export const submitHireInquiryBatch = async (
+  req: Omit<HireInquiryRecord, 'id' | 'createdAt' | 'updatedAt' | 'status'>,
+  notifMeta?: BatchNotificationMeta
+): Promise<{ docId: string; notificationId: string }> => {
   const userId = assertValidUid(req.userId);
   const validTypes = ['employer', 'contract', 'portfolio_build'] as const;
   const inquiryType = validTypes.includes(req.inquiryType) ? req.inquiryType : 'contract';
 
-  const newDocRef = doc(collection(db, 'hireInquiries'));
-  const path = `hireInquiries/${newDocRef.id}`;
+  const inquiryRef = doc(collection(db, 'hireInquiries'));
+  const notifRef = doc(collection(db, 'ownerNotifications'));
+  const batch = writeBatch(db);
 
   const payload: Record<string, unknown> = {
     userId,
-    name: clampStr(req.name, 150),
-    email: clampStr(req.email, 150),
-    location: clampStr(req.location, 150),
+    name: clampStr(req.name, 150) || 'Visitor',
+    email: clampStr(req.email, 150) || 'no-email@visitor.local',
+    location: clampStr(req.location, 150) || 'Unspecified',
     inquiryType,
     message: clampStr(req.message, 4000),
     status: req.preferredDateTime ? 'Scheduled' : 'New',
@@ -317,6 +453,7 @@ export const saveHireInquiry = async (
     gmailAlertSent: Boolean(req.gmailAlertSent),
     googleTaskCreated: Boolean(req.googleTaskCreated),
     contactLabeled: Boolean(req.contactLabeled),
+    webhookNotified: Boolean(req.webhookNotified ?? notifMeta?.webhookDispatched),
     createdAt: serverTimestamp(),
   };
 
@@ -326,30 +463,393 @@ export const saveHireInquiry = async (
   if (req.preferredDateTime) payload.preferredDateTime = clampStr(req.preferredDateTime, 64);
   if (req.calendarEventLink) payload.calendarEventLink = clampStr(req.calendarEventLink, 512);
 
+  batch.set(inquiryRef, payload);
+
+  const notifPayload: Record<string, unknown> = {
+    recipientEmail: PRIMARY_OWNER_INBOX,
+    sourceCollection: 'hireInquiries',
+    sourceDocId: inquiryRef.id,
+    sourceType: notifMeta?.sourceType || 'hire_me',
+    title: clampStr(notifMeta?.title || `New Contact / Hire Inquiry (${inquiryType})`, 200),
+    summary: clampStr(notifMeta?.summary || req.message || 'Hire / Contact inquiry', 1000),
+    visitorName: clampStr(req.name, 150) || 'Visitor',
+    visitorEmail: clampStr(req.email, 150),
+    visitorPhone: clampStr(req.phone || '', 50),
+    suggestedTaskTitle: clampStr(
+      notifMeta?.suggestedTaskTitle || `Reply to ${req.name} — Hire / Contact Me`,
+      220
+    ),
+    needsGoogleTask: true,
+    taskSynced: Boolean(req.googleTaskCreated || notifMeta?.googleTaskId),
+    webhookDispatched: Boolean(notifMeta?.webhookDispatched),
+    read: false,
+    createdByUid: userId,
+    createdAt: serverTimestamp(),
+  };
+  if (notifMeta?.googleTaskId) {
+    notifPayload.googleTaskId = clampStr(notifMeta.googleTaskId, 128);
+  }
+
+  batch.set(notifRef, notifPayload);
+
   try {
-    await setDoc(newDocRef, payload);
-    return newDocRef.id;
+    await batch.commit();
+    return { docId: inquiryRef.id, notificationId: notifRef.id };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, `hireInquiries/${inquiryRef.id}`);
   }
 };
 
-export const fetchUserHireInquiries = async (userId: string): Promise<HireInquiryRecord[]> => {
-  if (!userId || !ID_PATTERN.test(userId)) return [];
-  const path = 'hireInquiries';
+export const saveHireInquiry = async (
+  req: Omit<HireInquiryRecord, 'id' | 'createdAt' | 'updatedAt' | 'status'>
+): Promise<string> => {
+  const { docId } = await submitHireInquiryBatch(req);
+  return docId;
+};
+
+export const submitGuestIntakeBatch = async (
+  req: Omit<GuestIntakeRecord, 'id' | 'createdAt' | 'updatedAt' | 'status'>,
+  notifMeta?: BatchNotificationMeta
+): Promise<{ docId: string; notificationId: string }> => {
+  const guestRef = doc(collection(db, 'guestSubmissions'));
+  const notifRef = doc(collection(db, 'ownerNotifications'));
+  const batch = writeBatch(db);
+
+  const scope =
+    req.scope === 'pure_computers' || req.scope === 'hire_me' || req.scope === 'meet_chat_request'
+      ? req.scope
+      : 'pure_computers';
+
+  const guestPayload: Record<string, unknown> = {
+    scope,
+    name: clampStr(req.name, 150) || 'Guest Visitor',
+    email: clampStr(req.email, 150) || 'guest@visitor.local',
+    category: clampStr(req.category, 64) || 'general',
+    categoryLabel: clampStr(req.categoryLabel, 150) || 'General Inquiry',
+    remoteOnly: Boolean(req.remoteOnly),
+    details: clampStr(req.details, 4000),
+    status: req.preferredDateTime ? 'Scheduled' : 'Pending Review',
+    googleFormSubmitted: Boolean(req.googleFormSubmitted),
+    webhookNotified: Boolean(req.webhookNotified ?? notifMeta?.webhookDispatched),
+    ownerTaskSynced: Boolean(req.ownerTaskSynced),
+    createdAt: serverTimestamp(),
+  };
+
+  if (req.phone) guestPayload.phone = clampStr(req.phone, 50);
+  if (req.location) guestPayload.location = clampStr(req.location, 150);
+  if (req.organization) guestPayload.organization = clampStr(req.organization, 150);
+  if (req.budgetOrTimeline) guestPayload.budgetOrTimeline = clampStr(req.budgetOrTimeline, 150);
+  if (req.preferredDateTime) guestPayload.preferredDateTime = clampStr(req.preferredDateTime, 64);
+  if (req.channel) guestPayload.channel = req.channel;
+  if (req.meetUri) guestPayload.meetUri = clampStr(req.meetUri, 512);
+
+  batch.set(guestRef, guestPayload);
+
+  const notifSourceType =
+    notifMeta?.sourceType || (scope === 'meet_chat_request' ? 'meet_chat' : scope);
+
+  const notifPayload: Record<string, unknown> = {
+    recipientEmail: PRIMARY_OWNER_INBOX,
+    sourceCollection: 'guestSubmissions',
+    sourceDocId: guestRef.id,
+    sourceType: notifSourceType,
+    title: clampStr(notifMeta?.title || `New Guest Submission — ${guestPayload.categoryLabel}`, 200),
+    summary: clampStr(notifMeta?.summary || req.details || 'Guest submission', 1000),
+    visitorName: guestPayload.name,
+    visitorEmail: guestPayload.email,
+    visitorPhone: clampStr(req.phone || '', 50),
+    suggestedTaskTitle: clampStr(
+      notifMeta?.suggestedTaskTitle ||
+        `Follow up with ${guestPayload.name} (${guestPayload.categoryLabel})`,
+      220
+    ),
+    needsGoogleTask: true,
+    taskSynced: Boolean(notifMeta?.googleTaskId),
+    webhookDispatched: Boolean(notifMeta?.webhookDispatched),
+    read: false,
+    createdByUid: 'guest',
+    createdAt: serverTimestamp(),
+  };
+  if (notifMeta?.googleTaskId) {
+    notifPayload.googleTaskId = clampStr(notifMeta.googleTaskId, 128);
+  }
+
+  batch.set(notifRef, notifPayload);
+
   try {
-    const q = query(collection(db, path), where('userId', '==', userId));
+    await batch.commit();
+    return { docId: guestRef.id, notificationId: notifRef.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `guestSubmissions/${guestRef.id}`);
+  }
+};
+
+export const saveVoiceConversationBatch = async (
+  input: {
+    userId?: string | null;
+    emailVerified?: boolean;
+    visitorName?: string;
+    visitorEmail?: string;
+    visitorPhone?: string;
+    durationSeconds: number;
+    escalationSuggested: boolean;
+    summary: string;
+    transcript: string[];
+    webhookNotified?: boolean;
+    googleTaskId?: string;
+  }
+): Promise<{ docId: string; notificationId: string }> => {
+  const canUseAuthUid =
+    Boolean(input.userId) &&
+    Boolean(input.emailVerified) &&
+    ID_PATTERN.test(String(input.userId));
+
+  const isGuest = !canUseAuthUid;
+  const ownerUid = isGuest ? 'guest' : assertValidUid(String(input.userId));
+
+  const cleanLines = input.transcript
+    .map((line) => clampStr(line, 680))
+    .filter(Boolean)
+    .slice(0, 80);
+
+  if (cleanLines.length === 0) {
+    cleanLines.push('[AI Voice] Session started');
+  }
+
+  const sessionRef = doc(collection(db, 'voiceSessions'));
+  const notifRef = doc(collection(db, 'ownerNotifications'));
+  const batch = writeBatch(db);
+
+  const durationSeconds = Math.max(0, Math.min(86400, Math.round(input.durationSeconds || 0)));
+  const turnCount = Math.max(1, Math.min(80, Math.round(cleanLines.length)));
+  const summary = clampStr(input.summary, 1000) || 'AI Voice Troubleshooting Session';
+
+  const voicePayload: Record<string, unknown> = {
+    ownerUid,
+    isGuest,
+    durationSeconds,
+    turnCount,
+    escalationSuggested: Boolean(input.escalationSuggested),
+    summary,
+    transcript: cleanLines,
+    status: 'New',
+    webhookNotified: Boolean(input.webhookNotified),
+    ownerTaskSynced: Boolean(input.googleTaskId),
+    createdAt: serverTimestamp(),
+  };
+
+  if (input.visitorName) voicePayload.visitorName = clampStr(input.visitorName, 150);
+  if (input.visitorEmail) voicePayload.visitorEmail = clampStr(input.visitorEmail, 150);
+  if (input.visitorPhone) voicePayload.visitorPhone = clampStr(input.visitorPhone, 50);
+
+  batch.set(sessionRef, voicePayload);
+
+  const callerLabel = clampStr(input.visitorName || input.visitorEmail || 'AI Voice Visitor', 150);
+  const notifPayload: Record<string, unknown> = {
+    recipientEmail: PRIMARY_OWNER_INBOX,
+    sourceCollection: 'voiceSessions',
+    sourceDocId: sessionRef.id,
+    sourceType: 'ai_voice',
+    title: clampStr(
+      `AI Voice Conversation (${turnCount} turn${turnCount === 1 ? '' : 's'}, ${durationSeconds}s)`,
+      200
+    ),
+    summary,
+    visitorName: callerLabel,
+    visitorEmail: clampStr(input.visitorEmail || '', 150),
+    visitorPhone: clampStr(input.visitorPhone || '', 50),
+    suggestedTaskTitle: clampStr(
+      `Follow up AI Voice chat with ${callerLabel} (${durationSeconds}s)`,
+      220
+    ),
+    needsGoogleTask: true,
+    taskSynced: Boolean(input.googleTaskId),
+    webhookDispatched: Boolean(input.webhookNotified),
+    read: false,
+    createdByUid: ownerUid,
+    createdAt: serverTimestamp(),
+  };
+  if (input.googleTaskId) {
+    notifPayload.googleTaskId = clampStr(input.googleTaskId, 128);
+  }
+
+  batch.set(notifRef, notifPayload);
+
+  try {
+    await batch.commit();
+    return { docId: sessionRef.id, notificationId: notifRef.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `voiceSessions/${sessionRef.id}`);
+  }
+};
+
+// ============================================================================
+// Cursor-Paginated Server-Ordered Queries (Composite Index + Safe Fallback)
+// ============================================================================
+
+async function runPaginatedQuery<T extends { createdAt?: any }>(
+  path: string,
+  filterConstraints: any[],
+  pageSize: number,
+  cursor: QueryDocumentSnapshot<DocumentData> | null
+): Promise<PaginatedResult<T>> {
+  try {
+    const constraints: any[] = [
+      ...filterConstraints,
+      orderBy('createdAt', 'desc'),
+      limit(pageSize + 1),
+    ];
+    if (cursor) {
+      constraints.push(startAfter(cursor));
+    }
+    const q = query(collection(db, path), ...constraints);
     const snapshot = await getDocs(q);
-    const results: HireInquiryRecord[] = [];
-    snapshot.forEach((d) => {
-      results.push({ id: d.id, ...d.data() } as HireInquiryRecord);
+    const docs = snapshot.docs;
+    const hasMore = docs.length > pageSize;
+    const sliced = hasMore ? docs.slice(0, pageSize) : docs;
+    return {
+      items: sliced.map((d) => ({ id: d.id, ...d.data() } as unknown as T)),
+      lastDoc: sliced.length > 0 ? sliced[sliced.length - 1] : null,
+      hasMore,
+    };
+  } catch (error: any) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (error?.code === 'failed-precondition' || msg.toLowerCase().includes('requires an index')) {
+      console.warn(`Firestore composite index pending for ${path}; falling back to bounded query.`, msg);
+      const fallbackQ = query(collection(db, path), ...filterConstraints, limit(pageSize));
+      const fallbackSnap = await getDocs(fallbackQ);
+      const items = fallbackSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as unknown as T))
+        .sort((a, b) => {
+          const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return tb - ta;
+        });
+      return { items, lastDoc: null, hasMore: false };
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export const fetchUserConsultationsPage = async (
+  userId: string,
+  pageSize = 10,
+  cursor: QueryDocumentSnapshot<DocumentData> | null = null
+): Promise<PaginatedResult<ConsultationRequest>> => {
+  if (!userId || !ID_PATTERN.test(userId)) {
+    return { items: [], lastDoc: null, hasMore: false };
+  }
+  return runPaginatedQuery<ConsultationRequest>(
+    'consultations',
+    [where('userId', '==', userId)],
+    pageSize,
+    cursor
+  );
+};
+
+export const fetchUserConsultations = async (userId: string): Promise<ConsultationRequest[]> => {
+  const page = await fetchUserConsultationsPage(userId, 10, null);
+  return page.items;
+};
+
+export const fetchUserHireInquiriesPage = async (
+  userId: string,
+  pageSize = 10,
+  cursor: QueryDocumentSnapshot<DocumentData> | null = null
+): Promise<PaginatedResult<HireInquiryRecord>> => {
+  if (!userId || !ID_PATTERN.test(userId)) {
+    return { items: [], lastDoc: null, hasMore: false };
+  }
+  return runPaginatedQuery<HireInquiryRecord>(
+    'hireInquiries',
+    [where('userId', '==', userId)],
+    pageSize,
+    cursor
+  );
+};
+
+export const fetchUserHireInquiries = async (userId: string): Promise<HireInquiryRecord[]> => {
+  const page = await fetchUserHireInquiriesPage(userId, 10, null);
+  return page.items;
+};
+
+export const fetchUserVoiceSessionsPage = async (
+  userId: string,
+  pageSize = 10,
+  cursor: QueryDocumentSnapshot<DocumentData> | null = null
+): Promise<PaginatedResult<VoiceSessionRecord>> => {
+  if (!userId || !ID_PATTERN.test(userId)) {
+    return { items: [], lastDoc: null, hasMore: false };
+  }
+  return runPaginatedQuery<VoiceSessionRecord>(
+    'voiceSessions',
+    [where('ownerUid', '==', userId)],
+    pageSize,
+    cursor
+  );
+};
+
+export const fetchOwnerGuestVoiceSessionsPage = async (
+  pageSize = 10,
+  cursor: QueryDocumentSnapshot<DocumentData> | null = null
+): Promise<PaginatedResult<VoiceSessionRecord>> => {
+  return runPaginatedQuery<VoiceSessionRecord>(
+    'voiceSessions',
+    [where('ownerUid', '==', 'guest')],
+    pageSize,
+    cursor
+  );
+};
+
+export const fetchOwnerNotificationsPage = async (
+  pageSize = 10,
+  cursor: QueryDocumentSnapshot<DocumentData> | null = null
+): Promise<PaginatedResult<OwnerNotificationRecord>> => {
+  return runPaginatedQuery<OwnerNotificationRecord>(
+    'ownerNotifications',
+    [where('recipientEmail', '==', PRIMARY_OWNER_INBOX)],
+    pageSize,
+    cursor
+  );
+};
+
+export const fetchOwnerGuestSubmissionsPage = async (
+  pageSize = 10,
+  cursor: QueryDocumentSnapshot<DocumentData> | null = null
+): Promise<PaginatedResult<GuestIntakeRecord>> => {
+  return runPaginatedQuery<GuestIntakeRecord>('guestSubmissions', [], pageSize, cursor);
+};
+
+export const batchMarkNotificationsTaskSynced = async (
+  updates: Array<{ notificationId: string; googleTaskId: string }>
+): Promise<void> => {
+  if (updates.length === 0) return;
+  const batch = writeBatch(db);
+  for (const item of updates.slice(0, 50)) {
+    if (!item.notificationId || !ID_PATTERN.test(item.notificationId)) continue;
+    batch.update(doc(db, 'ownerNotifications', item.notificationId), {
+      taskSynced: true,
+      read: true,
+      googleTaskId: clampStr(item.googleTaskId, 128),
+      updatedAt: serverTimestamp(),
     });
-    return results.sort((a, b) => {
-      const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-      const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-      return tb - ta;
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'ownerNotifications');
+  }
+};
+
+export const markOwnerNotificationRead = async (notificationId: string): Promise<void> => {
+  if (!notificationId || !ID_PATTERN.test(notificationId)) return;
+  const path = `ownerNotifications/${notificationId}`;
+  try {
+    await updateDoc(doc(db, 'ownerNotifications', notificationId), {
+      read: true,
+      updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 };

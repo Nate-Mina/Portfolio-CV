@@ -8,8 +8,15 @@ import {
   AlertCircle,
   Send,
   Wrench,
+  BookmarkCheck,
+  UserPlus,
 } from 'lucide-react';
 import { EscalationBanner } from './EscalationBanner';
+import {
+  recordAndNotifyVoiceSession,
+  getCurrentAuthUser,
+  getAccessToken,
+} from '../../services/googleWorkspace';
 
 interface VoiceModeViewProps {
   onSwitchToChat: () => void;
@@ -20,6 +27,7 @@ interface LiveCaptionEntry {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  timestamp?: string;
 }
 
 const LIVE_QUICK_PROMPTS = [
@@ -82,12 +90,20 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
   onSwitchToChat,
   autoStartNonce = 0,
 }) => {
+  const currentUser = getCurrentAuthUser();
   const [connectionState, setConnectionState] = useState<'idle' | 'connecting' | 'live' | 'error'>('idle');
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [micWarning, setMicWarning] = useState<string | null>(null);
   const [textInput, setTextInput] = useState('');
+  const [showContactRow, setShowContactRow] = useState(false);
+  const [visitorName, setVisitorName] = useState(currentUser?.displayName || '');
+  const [visitorEmail, setVisitorEmail] = useState(currentUser?.email || '');
+  const [visitorPhone, setVisitorPhone] = useState('');
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [isSavingLog, setIsSavingLog] = useState(false);
+
   const [captions, setCaptions] = useState<LiveCaptionEntry[]>([
     {
       id: 'intro',
@@ -110,6 +126,21 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
   const lastHandledNonceRef = useRef<number>(0);
   const startLiveSessionRef = useRef<() => void>(() => {});
   const captionsEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Refs for reliable transcript persistence on session end, close, or unmount
+  const captionsRef = useRef<LiveCaptionEntry[]>(captions);
+  const sessionStartMsRef = useRef<number>(Date.now());
+  const savedTurnCountRef = useRef<number>(0);
+  const escalationSuggestedRef = useRef<boolean>(false);
+  const visitorContactRef = useRef({ name: visitorName, email: visitorEmail, phone: visitorPhone });
+
+  useEffect(() => {
+    captionsRef.current = captions;
+  }, [captions]);
+
+  useEffect(() => {
+    visitorContactRef.current = { name: visitorName, email: visitorEmail, phone: visitorPhone };
+  }, [visitorName, visitorEmail, visitorPhone]);
 
   useEffect(() => {
     connectionStateRef.current = connectionState;
@@ -184,16 +215,106 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
     }
   }, [stopPlaybackQueue]);
 
+  const persistVoiceTranscript = useCallback(async (forceManual = false) => {
+    const validTurns = captionsRef.current.filter(
+      (c) => c.id !== 'intro' && c.text.trim().length > 0
+    );
+    if (validTurns.length === 0) return;
+
+    // Require either a user utterance or manual save trigger (skip pure greeting if user never spoke/typed unless >=2 turns)
+    const hasUserTurn = validTurns.some((c) => c.role === 'user');
+    if (!hasUserTurn && !forceManual && validTurns.length < 2) return;
+
+    if (!forceManual && validTurns.length <= savedTurnCountRef.current) return;
+
+    savedTurnCountRef.current = validTurns.length;
+    const durationSeconds = Math.max(
+      1,
+      Math.round((Date.now() - sessionStartMsRef.current) / 1000)
+    );
+
+    if (isMountedRef.current) setIsSavingLog(true);
+    try {
+      const authUser = getCurrentAuthUser();
+      const token = await getAccessToken();
+      const contact = visitorContactRef.current;
+
+      const res = await recordAndNotifyVoiceSession({
+        user: authUser,
+        accessToken: token,
+        visitorName: contact.name || undefined,
+        visitorEmail: contact.email || undefined,
+        visitorPhone: contact.phone || undefined,
+        durationSeconds,
+        escalationSuggested: escalationSuggestedRef.current,
+        transcriptEntries: validTurns.map((c) => ({
+          role: c.role,
+          text: c.text,
+          timestamp: c.timestamp,
+        })),
+      });
+
+      if (isMountedRef.current && (res.sessionId || res.webhookDispatched)) {
+        setSaveNotice('Saved transcript to Firebase & notified Nate');
+      }
+    } catch (err) {
+      console.warn('Voice transcript persistence warning:', err);
+    } finally {
+      if (isMountedRef.current) setIsSavingLog(false);
+    }
+  }, []);
+
   useEffect(() => {
     isMountedRef.current = true;
+    const handleUnloadBeacon = () => {
+      const validTurns = captionsRef.current.filter(
+        (c) => c.id !== 'intro' && c.text.trim().length > 0
+      );
+      if (
+        validTurns.length > savedTurnCountRef.current &&
+        validTurns.some((c) => c.role === 'user') &&
+        typeof navigator.sendBeacon === 'function'
+      ) {
+        const lines = validTurns.map(
+          (t) => `[${t.timestamp || '00:00:00'}] [${t.role === 'user' ? 'VISITOR' : 'NATE_AI'}] ${t.text}`
+        );
+        const contact = visitorContactRef.current;
+        const blob = new Blob(
+          [
+            JSON.stringify({
+              eventType: 'ai_voice',
+              scope: 'ai_voice',
+              title: `AI Voice Session Recorded (${validTurns.length} turns)`,
+              summary: lines[0] || 'AI Voice Troubleshooting Session',
+              visitorName: contact.name || 'AI Voice Visitor',
+              visitorEmail: contact.email || '',
+              visitorPhone: contact.phone || '',
+              suggestedTaskTitle: `Follow up AI Voice chat with ${contact.name || 'Visitor'}`,
+              transcriptExcerpt: lines.slice(0, 20),
+            }),
+          ],
+          { type: 'application/json' }
+        );
+        navigator.sendBeacon('/api/notifications/webhook', blob);
+      }
+    };
+
+    window.addEventListener('pagehide', handleUnloadBeacon);
     return () => {
+      window.removeEventListener('pagehide', handleUnloadBeacon);
       isMountedRef.current = false;
+      void persistVoiceTranscript(false);
       cleanupSession();
     };
-  }, [cleanupSession]);
+  }, [cleanupSession, persistVoiceTranscript]);
 
   const appendTranscript = useCallback((role: 'user' | 'assistant', chunk: string) => {
     if (!chunk) return;
+    if (/(585-484-1764|call nate|escalat|urgent|human)/i.test(chunk)) {
+      escalationSuggestedRef.current = true;
+    }
+    const nowTs = new Date().toLocaleTimeString([], { hour12: false });
+
     setCaptions((prev) => {
       const last = prev[prev.length - 1];
       if (last && last.role === role && last.id !== 'intro' && !last.id.startsWith('ready-')) {
@@ -202,16 +323,20 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
           ...last,
           text: `${last.text}${chunk}`,
         };
+        captionsRef.current = updated;
         return updated;
       }
-      return [
-        ...prev.slice(-14),
+      const next = [
+        ...prev.slice(-79),
         {
           id: `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           role,
           text: chunk.trimStart(),
+          timestamp: nowTs,
         },
       ];
+      captionsRef.current = next;
+      return next;
     });
   }, []);
 
@@ -256,6 +381,10 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
     cleanupSession();
     setErrorMsg(null);
     setMicWarning(null);
+    setSaveNotice(null);
+    sessionStartMsRef.current = Date.now();
+    savedTurnCountRef.current = 0;
+    escalationSuggestedRef.current = false;
     setIsMuted(false);
     isMutedRef.current = false;
     setConnectionState('connecting');
@@ -364,10 +493,12 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
             setErrorMsg(msg.message || 'Live AI session failed.');
             setConnectionState('error');
             connectionStateRef.current = 'error';
+            void persistVoiceTranscript(false);
             cleanupSession();
           } else if (msg.type === 'closed') {
             setConnectionState('idle');
             connectionStateRef.current = 'idle';
+            void persistVoiceTranscript(false);
             cleanupSession();
           }
         } catch (parseErr) {
@@ -380,11 +511,13 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
         setErrorMsg('Live voice WebSocket connection failed. Try Text Chat or retry.');
         setConnectionState('error');
         connectionStateRef.current = 'error';
+        void persistVoiceTranscript(false);
         cleanupSession();
       };
 
       ws.onclose = () => {
         if (!isMountedRef.current) return;
+        void persistVoiceTranscript(false);
         setConnectionState((prev) => {
           const next = prev === 'error' ? 'error' : 'idle';
           connectionStateRef.current = next;
@@ -412,6 +545,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
   }, [autoStartNonce]);
 
   const endLiveSession = () => {
+    void persistVoiceTranscript(true);
     cleanupSession();
     setConnectionState('idle');
     connectionStateRef.current = 'idle';
@@ -474,14 +608,75 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onSwitchToChat}
-          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-[11px] shrink-0 cursor-pointer"
-        >
-          Switch to Text
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowContactRow((v) => !v)}
+            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-mono text-[10px] flex items-center gap-1 cursor-pointer"
+            title="Optional contact info so Nate knows who called"
+          >
+            <UserPlus className="w-3 h-3" />
+            <span>{showContactRow ? 'Hide Info' : 'My Info'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              void persistVoiceTranscript(true);
+            }}
+            disabled={isSavingLog || captions.filter((c) => c.id !== 'intro').length === 0}
+            className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            title="Save conversation transcript to Firebase and notify Nate"
+          >
+            <BookmarkCheck className="w-3 h-3" />
+            <span>{isSavingLog ? 'Saving...' : 'Save'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              void persistVoiceTranscript(false);
+              onSwitchToChat();
+            }}
+            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-[11px] shrink-0 cursor-pointer"
+          >
+            Text
+          </button>
+        </div>
       </div>
+
+      {showContactRow && (
+        <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 grid grid-cols-3 gap-1.5">
+          <input
+            type="text"
+            value={visitorName}
+            onChange={(e) => setVisitorName(e.target.value)}
+            placeholder="Name (optional)"
+            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-100 outline-none focus:border-emerald-500"
+          />
+          <input
+            type="email"
+            value={visitorEmail}
+            onChange={(e) => setVisitorEmail(e.target.value)}
+            placeholder="Email (optional)"
+            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-100 outline-none focus:border-emerald-500"
+          />
+          <input
+            type="tel"
+            value={visitorPhone}
+            onChange={(e) => setVisitorPhone(e.target.value)}
+            placeholder="Phone (optional)"
+            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-100 outline-none focus:border-emerald-500"
+          />
+        </div>
+      )}
+
+      {saveNotice && (
+        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 flex items-center gap-1.5">
+          <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>{saveNotice}</span>
+        </div>
+      )}
 
       {/* Live Waveform + Call Controls */}
       <div className="flex flex-col items-center justify-center gap-3 py-1">
@@ -606,6 +801,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
             >
               <span className="text-[10px] font-mono uppercase font-bold block mb-0.5 text-slate-400">
                 {entry.role === 'user' ? 'You' : "Nate's AI Clone"}
+                {entry.timestamp ? ` · ${entry.timestamp}` : ''}
               </span>
               {entry.text}
             </div>

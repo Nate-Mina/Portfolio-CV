@@ -138,20 +138,35 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
           </div>
 
           {!isSignedIn ? (
-            <div className="p-5 rounded-2xl bg-slate-950/90 border border-amber-500/40 space-y-4 text-center">
-              <div className="space-y-1">
-                <h4 className="text-sm font-mono font-bold text-amber-300">
-                  Google Sign-In Required
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/35 space-y-2.5">
+                <h4 className="text-sm font-mono font-bold text-emerald-300">
+                  Ready to Submit Immediately (Sign-In Optional)
                 </h4>
                 <p className="text-xs font-sans text-slate-300 leading-relaxed">
-                  Sign in with your Google account to save your entry to Google Forms, send the Gmail alert, create a follow-up Task, add your contact label, and schedule a 30-minute Calendar callback if selected.
+                  You can submit this ready-made form right now without signing in. Your entry saves to Firebase, dispatches an instant notification to Nate, and creates a follow-up task for reply.
                 </p>
+                {hasLinkedForm && (
+                  <p className="text-[11px] font-mono text-purple-300">
+                    Google Form connected ({formTitle || scopeLabel}) — response will be forwarded automatically.
+                  </p>
+                )}
               </div>
-              <div className="flex justify-center">
+
+              <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-mono font-bold text-slate-200">
+                    Optional: Sign in with Google
+                  </div>
+                  <p className="text-[11px] font-sans text-slate-400">
+                    Unlocks direct Gmail alert, Google Calendar 30-min invite, Google Task, and Contact labeling.
+                  </p>
+                </div>
                 <GoogleSignInButton
                   onClick={onSignIn}
                   disabled={isSigningIn}
-                  label={isSigningIn ? 'Connecting to Google...' : 'Sign in with Google to Continue'}
+                  label={isSigningIn ? 'Connecting...' : 'Sign in (Optional)'}
+                  className="shrink-0"
                 />
               </div>
             </div>
@@ -163,28 +178,28 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex items-start gap-3">
-                  <FileSpreadsheet className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-mono font-bold text-slate-200">
-                      Google Forms ({hasLinkedForm ? 'Linked Form' : 'Auto-Create & Submit'})
+                {hasLinkedForm && (
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex items-start gap-3">
+                    <FileSpreadsheet className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-mono font-bold text-slate-200">
+                        Google Forms ({formTitle || scopeLabel})
+                      </div>
+                      <p className="text-slate-400 font-sans">
+                        Record submission directly into the connected Google Form
+                      </p>
                     </div>
-                    <p className="text-slate-400 font-sans">
-                      {hasLinkedForm
-                        ? `Submit entry to "${formTitle || scopeLabel}"`
-                        : `Create a Google Form for ${scopeLabel} in Google Drive and record this submission`}
-                    </p>
                   </div>
-                </div>
+                )}
 
                 <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex items-start gap-3">
                   <Mail className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-mono font-bold text-slate-200">
-                      Gmail Notification &amp; Email
+                      Gmail &amp; Webhook Notification
                     </div>
                     <p className="text-slate-400 font-sans">
-                      Send form alert email to <strong className="text-slate-200">{signedInEmail || customerEmail}</strong> ({customerName} &bull; {categoryLabel})
+                      Send alert email to <strong className="text-slate-200">{signedInEmail || customerEmail}</strong> and notify Nate ({customerName} · {categoryLabel})
                     </p>
                   </div>
                 </div>
@@ -241,27 +256,25 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
               Cancel
             </button>
 
-            {isSignedIn && (
-              <button
-                type="button"
-                onClick={onConfirm}
-                disabled={isExecuting}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 text-white font-mono text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer transition-all disabled:opacity-60"
-              >
-                {isExecuting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Running Workspace Sync...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Confirm &amp; Submit All</span>
-                    <Send className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onConfirm}
+              disabled={isExecuting}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 text-white font-mono text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer transition-all disabled:opacity-60"
+            >
+              {isExecuting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Submitting...</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isSignedIn ? 'Confirm & Submit All' : 'Submit Directly (No Sign-In Needed)'}</span>
+                  <Send className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>

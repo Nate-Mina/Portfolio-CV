@@ -40,7 +40,7 @@
         },
         "sourceType": {
           "type": "string",
-          "description": "Whether the form was auto-created via Google Forms API or pasted from an existing form.",
+          "description": "Whether the form was auto-created via Google Forms API, pasted from an existing form, or pre-linked default.",
           "enum": ["auto_created", "linked_existing"],
           "maxLength": 32
         },
@@ -59,7 +59,7 @@
     },
     "Consultation": {
       "title": "Consultation",
-      "description": "Pure Computers service request, custom PC quote, or IT diagnostic ticket with Workspace sync telemetry.",
+      "description": "Pure Computers service request, custom PC quote, or IT diagnostic ticket owned by the authenticated submitting user.",
       "type": "object",
       "properties": {
         "userId": {
@@ -115,7 +115,7 @@
         },
         "gmailAlertSent": {
           "type": "boolean",
-          "description": "Whether a Gmail notification was dispatched to the signed-in Workspace email."
+          "description": "Whether a Gmail notification was dispatched."
         },
         "googleTaskCreated": {
           "type": "boolean",
@@ -129,6 +129,10 @@
         "contactLabeled": {
           "type": "boolean",
           "description": "Whether the requester was added to Google Contacts under the Customers from form label."
+        },
+        "webhookNotified": {
+          "type": "boolean",
+          "description": "Whether a server webhook alert was dispatched for this record."
         },
         "createdAt": {
           "type": "string",
@@ -145,7 +149,7 @@
     },
     "HireInquiry": {
       "title": "HireInquiry",
-      "description": "Hire Me / Contact Me submission including role/contract/portfolio option and Workspace sync metadata.",
+      "description": "Hire Me / Contact Me submission owned by the authenticated submitting user.",
       "type": "object",
       "properties": {
         "userId": {
@@ -212,7 +216,7 @@
         },
         "gmailAlertSent": {
           "type": "boolean",
-          "description": "Whether a Gmail notification was dispatched to the signed-in Workspace email."
+          "description": "Whether a Gmail notification was dispatched."
         },
         "googleTaskCreated": {
           "type": "boolean",
@@ -227,6 +231,10 @@
           "type": "boolean",
           "description": "Whether the requester was added to Google Contacts under the Customers from form label."
         },
+        "webhookNotified": {
+          "type": "boolean",
+          "description": "Whether a server webhook alert was dispatched for this record."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -239,6 +247,239 @@
         }
       },
       "required": ["userId", "name", "email", "location", "inquiryType", "message", "status", "createdAt"]
+    },
+    "GuestIntakeSubmission": {
+      "title": "GuestIntakeSubmission",
+      "description": "Write-only intake submission from visitors who choose not to sign in, covering Pure Computers, Hire Me / Contact Me, and Meet/Chat reach requests.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["pure_computers", "hire_me", "meet_chat_request"],
+          "maxLength": 32
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "categoryLabel": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "remoteOnly": {
+          "type": "boolean"
+        },
+        "budgetOrTimeline": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "preferredDateTime": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["form", "meet", "chat"],
+          "maxLength": 16
+        },
+        "meetUri": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending Review", "Reviewed", "Scheduled", "Archived"],
+          "maxLength": 32
+        },
+        "googleFormSubmitted": {
+          "type": "boolean"
+        },
+        "webhookNotified": {
+          "type": "boolean"
+        },
+        "ownerTaskSynced": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["scope", "name", "email", "category", "categoryLabel", "remoteOnly", "details", "status", "createdAt"]
+    },
+    "VoiceConversationSession": {
+      "title": "VoiceConversationSession",
+      "description": "Recorded AI Talk conversation transcript with timestamps and optional visitor details.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Authenticated user UID or 'guest' when unauthenticated.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isGuest": {
+          "type": "boolean"
+        },
+        "visitorName": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "visitorEmail": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "visitorPhone": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "turnCount": {
+          "type": "integer"
+        },
+        "escalationSuggested": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "transcript": {
+          "type": "array",
+          "description": "Timestamped conversation lines (max 80 entries)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Reviewed", "Archived"],
+          "maxLength": 32
+        },
+        "webhookNotified": {
+          "type": "boolean"
+        },
+        "ownerTaskSynced": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "isGuest", "durationSeconds", "turnCount", "escalationSuggested", "summary", "transcript", "status", "createdAt"]
+    },
+    "OwnerNotification": {
+      "title": "OwnerNotification",
+      "description": "Notification item and queued Google Task follow-up record created atomically alongside form submissions, Meet/Chat pings, and AI Voice transcripts.",
+      "type": "object",
+      "properties": {
+        "recipientEmail": {
+          "type": "string",
+          "enum": ["furtheraptitudes@gmail.com", "natemina@gmail.com"],
+          "maxLength": 150
+        },
+        "sourceCollection": {
+          "type": "string",
+          "enum": ["consultations", "hireInquiries", "guestSubmissions", "voiceSessions"],
+          "maxLength": 40
+        },
+        "sourceDocId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["pure_computers", "hire_me", "ai_voice", "meet_chat"],
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "visitorName": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "visitorEmail": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "visitorPhone": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "suggestedTaskTitle": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "needsGoogleTask": {
+          "type": "boolean"
+        },
+        "taskSynced": {
+          "type": "boolean"
+        },
+        "googleTaskId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "webhookDispatched": {
+          "type": "boolean"
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["recipientEmail", "sourceCollection", "sourceDocId", "sourceType", "title", "summary", "visitorName", "suggestedTaskTitle", "needsGoogleTask", "taskSynced", "webhookDispatched", "read", "createdByUid", "createdAt"]
     }
   },
   "firestore": {
@@ -253,6 +494,18 @@
     "/hireInquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/HireInquiry" },
       "description": "Hire Me and Contact Me inquiries submitted by authenticated users."
+    },
+    "/guestSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/GuestIntakeSubmission" },
+      "description": "Write-only guest intake submissions and Meet/Chat requests readable only by the verified owner."
+    },
+    "/voiceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/VoiceConversationSession" },
+      "description": "Recorded AI Talk conversation transcripts scoped strictly to the submitting authenticated user or owner-only when created by a guest."
+    },
+    "/ownerNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/OwnerNotification" },
+      "description": "Batched owner notification & Google Task follow-up queue items readable and manageable only by the verified owner."
     }
   }
 }

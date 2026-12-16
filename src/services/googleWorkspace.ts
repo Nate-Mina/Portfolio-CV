@@ -8,10 +8,14 @@ import {
   auth,
   saveFormConfig,
   fetchFormConfig,
-  saveConsultationRequest,
-  saveHireInquiry,
+  submitConsultationBatch,
+  submitHireInquiryBatch,
+  submitGuestIntakeBatch,
+  saveVoiceConversationBatch,
+  batchMarkNotificationsTaskSynced,
   FormConfigRecord,
   FormConfigScope,
+  OwnerNotificationRecord,
 } from './consultationStore';
 
 export const WORKSPACE_SCOPES = [
@@ -36,6 +40,9 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/gmail.settings.basic',
   'https://www.googleapis.com/auth/gmail.settings.sharing',
+  'https://www.googleapis.com/auth/meetings.space.created',
+  'https://www.googleapis.com/auth/meetings.space.readonly',
+  'https://www.googleapis.com/auth/meetings.space.settings',
   'https://www.googleapis.com/auth/tasks',
   'https://www.googleapis.com/auth/tasks.readonly',
   'https://www.googleapis.com/auth/contacts',
@@ -48,6 +55,23 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/user.gender.read',
   'https://www.googleapis.com/auth/user.organization.read',
   'https://www.googleapis.com/auth/user.phonenumbers.read',
+  'https://www.googleapis.com/auth/chat.delete',
+  'https://www.googleapis.com/auth/chat.memberships',
+  'https://www.googleapis.com/auth/chat.memberships.readonly',
+  'https://www.googleapis.com/auth/chat.messages',
+  'https://www.googleapis.com/auth/chat.messages.create',
+  'https://www.googleapis.com/auth/chat.messages.reactions',
+  'https://www.googleapis.com/auth/chat.messages.reactions.create',
+  'https://www.googleapis.com/auth/chat.messages.reactions.readonly',
+  'https://www.googleapis.com/auth/chat.messages.readonly',
+  'https://www.googleapis.com/auth/chat.spaces',
+  'https://www.googleapis.com/auth/chat.spaces.create',
+  'https://www.googleapis.com/auth/chat.spaces.readonly',
+  'https://www.googleapis.com/auth/chat.users.readstate',
+  'https://www.googleapis.com/auth/chat.users.readstate.readonly',
+  'https://www.googleapis.com/auth/chat.users.sections',
+  'https://www.googleapis.com/auth/chat.users.sections.readonly',
+  'https://www.googleapis.com/auth/chat.users.spacesettings',
 ] as const;
 
 const provider = new GoogleAuthProvider();
@@ -966,14 +990,23 @@ export const listGoogleFormResponses = async (
   }
 };
 
+export const getDefaultReadyFormUrl = (scope: FormConfigScope): string => {
+  const envUrl =
+    scope === 'pure_computers'
+      ? import.meta.env.VITE_DEFAULT_PURE_COMP_FORM_URL
+      : import.meta.env.VITE_DEFAULT_HIRE_ME_FORM_URL;
+  return typeof envUrl === 'string' ? envUrl.trim() : '';
+};
+
 export const loadOrLinkFormConfig = async (params: {
   user: User;
   accessToken: string;
   scope: FormConfigScope;
   urlOrId?: string;
   autoCreate?: boolean;
+  existingCreatedAt?: any;
 }): Promise<FormConfigRecord | null> => {
-  const { user, accessToken, scope, urlOrId, autoCreate } = params;
+  const { user, accessToken, scope, urlOrId, autoCreate, existingCreatedAt } = params;
   const email = await getSignedInWorkspaceEmail(accessToken, user.email);
 
   if (autoCreate) {
@@ -992,6 +1025,7 @@ export const loadOrLinkFormConfig = async (params: {
       title: created.title || 'Google Form',
       createdByEmail: email,
       sourceType: 'auto_created',
+      existingCreatedAt,
     });
   }
 
@@ -1021,6 +1055,7 @@ export const loadOrLinkFormConfig = async (params: {
       title,
       createdByEmail: email,
       sourceType: 'linked_existing',
+      existingCreatedAt,
     });
   }
 
@@ -1028,7 +1063,751 @@ export const loadOrLinkFormConfig = async (params: {
 };
 
 // ============================================================================
-// Unified Workspace Intake Orchestrator (Forms + Gmail + Tasks + Calendar + Contacts + Firestore)
+// Server Webhook Relay & Google Meet / Chat Reachability
+// ============================================================================
+
+export interface WebhookDispatchInput {
+  eventType: 'pure_computers' | 'hire_me' | 'ai_voice' | 'meet_chat';
+  scope?: string;
+  title: string;
+  summary: string;
+  visitorName: string;
+  visitorEmail?: string;
+  visitorPhone?: string;
+  suggestedTaskTitle: string;
+  meetUri?: string;
+  preferredDateTime?: string;
+  transcriptExcerpt?: string[];
+  sourceDocId?: string;
+}
+
+export const dispatchWebhookNotification = async (
+  payload: WebhookDispatchInput
+): Promise<{ recorded: boolean; webhookDispatched: boolean; emailDispatched: boolean }> => {
+  try {
+    const res = await fetch('/api/notifications/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      return { recorded: false, webhookDispatched: false, emailDispatched: false };
+    }
+    const json = await res.json();
+    return {
+      recorded: Boolean(json?.recorded),
+      webhookDispatched: Boolean(json?.webhookDispatched),
+      emailDispatched: Boolean(json?.emailDispatched),
+    };
+  } catch (err) {
+    console.warn('Webhook relay error:', err);
+    return { recorded: false, webhookDispatched: false, emailDispatched: false };
+  }
+};
+
+export interface GoogleMeetSpaceResult {
+  name: string;
+  meetingUri: string;
+  meetingCode?: string;
+}
+
+export const createGoogleMeetSpace = async (
+  accessToken: string
+): Promise<GoogleMeetSpaceResult> => {
+  let res = await fetch('https://meet.googleapis.com/v2/spaces', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      config: {
+        accessType: 'OPEN',
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    res = await fetch('https://meet.googleapis.com/v2/spaces', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+  }
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Google Meet API ${res.status}: ${text || res.statusText}`);
+  }
+
+  const data = await res.json();
+  return {
+    name: data.name || '',
+    meetingUri: data.meetingUri || 'https://meet.google.com/new',
+    meetingCode: data.meetingCode,
+  };
+};
+
+// ============================================================================
+// Google Chat API Helpers (Requires Business/Enterprise Workspace + Chat App Setup)
+// ============================================================================
+
+export const GOOGLE_CHAT_CONSOLE_CONFIG_URL =
+  'https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat?project=pure-computers';
+
+export interface GoogleChatSpace {
+  name: string;
+  displayName?: string;
+  spaceType?: string;
+  threaded?: boolean;
+  singleUserBotDm?: boolean;
+}
+
+export interface GoogleChatListSpacesResult {
+  spaces: GoogleChatSpace[];
+  errorCode?: number;
+  errorMessage?: string;
+  isChatAppNotConfigured?: boolean;
+  isConsumerAccountUnsupported?: boolean;
+}
+
+export interface GoogleChatMessageItem {
+  name: string;
+  text: string;
+  createTime?: string;
+  senderName?: string;
+}
+
+function parseGoogleChatApiError(status: number, rawText: string): {
+  message: string;
+  isChatAppNotConfigured: boolean;
+  isConsumerAccountUnsupported: boolean;
+} {
+  let message = rawText;
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed?.error?.message) {
+      message = String(parsed.error.message);
+    }
+  } catch {
+    // Keep rawText
+  }
+
+  const lower = message.toLowerCase();
+  const isChatAppNotConfigured =
+    status === 404 ||
+    lower.includes('google chat app not found') ||
+    lower.includes('configure the app in the google cloud console');
+  const isConsumerAccountUnsupported =
+    !isChatAppNotConfigured &&
+    (status === 400 ||
+      status === 403 ||
+      lower.includes('workspace') ||
+      lower.includes('consumer') ||
+      lower.includes('not available for this account') ||
+      lower.includes('insufficient authentication scopes') ||
+      lower.includes('chat api has not been used'));
+
+  return {
+    message:
+      message ||
+      `Google Chat API error (${status}).`,
+    isChatAppNotConfigured,
+    isConsumerAccountUnsupported,
+  };
+}
+
+export function buildGoogleChatSpaceUrl(spaceName?: string): string {
+  if (!spaceName) return 'https://chat.google.com/';
+  const spaceId = spaceName.replace(/^spaces\//, '').trim();
+  if (!spaceId) return 'https://chat.google.com/';
+  return `https://chat.google.com/room/${encodeURIComponent(spaceId)}`;
+}
+
+export const listGoogleChatSpaces = async (
+  accessToken: string
+): Promise<GoogleChatListSpacesResult> => {
+  try {
+    const res = await fetch('https://chat.googleapis.com/v1/spaces?pageSize=25', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!res.ok) {
+      const rawText = await res.text().catch(() => '');
+      const parsed = parseGoogleChatApiError(res.status, rawText);
+      return {
+        spaces: [],
+        errorCode: res.status,
+        errorMessage: parsed.message,
+        isChatAppNotConfigured: parsed.isChatAppNotConfigured,
+        isConsumerAccountUnsupported: parsed.isConsumerAccountUnsupported,
+      };
+    }
+    const data = await res.json();
+    return {
+      spaces: Array.isArray(data?.spaces) ? data.spaces : [],
+    };
+  } catch (err: any) {
+    return {
+      spaces: [],
+      errorMessage: err?.message || 'Network error while reaching Google Chat API.',
+    };
+  }
+};
+
+export const listGoogleChatMessages = async (
+  accessToken: string,
+  spaceName: string,
+  pageSize = 15
+): Promise<{ messages: GoogleChatMessageItem[]; errorMessage?: string }> => {
+  const spaceId = spaceName.replace(/^spaces\//, '').trim();
+  if (!spaceId) {
+    return { messages: [], errorMessage: 'Invalid Google Chat space selected.' };
+  }
+  try {
+    const res = await fetch(
+      `https://chat.googleapis.com/v1/spaces/${encodeURIComponent(
+        spaceId
+      )}/messages?pageSize=${pageSize}&orderBy=createTime%20desc`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
+    );
+    if (!res.ok) {
+      const rawText = await res.text().catch(() => '');
+      const parsed = parseGoogleChatApiError(res.status, rawText);
+      return { messages: [], errorMessage: parsed.message };
+    }
+    const data = await res.json();
+    const rawMessages: any[] = Array.isArray(data?.messages) ? data.messages : [];
+    const messages: GoogleChatMessageItem[] = rawMessages
+      .map((m) => ({
+        name: m.name || '',
+        text: m.text || m.formattedText || '(Attachment or card message)',
+        createTime: m.createTime,
+        senderName: m.sender?.displayName || m.sender?.name || 'Workspace User',
+      }))
+      .reverse();
+    return { messages };
+  } catch (err: any) {
+    return {
+      messages: [],
+      errorMessage: err?.message || 'Unable to load Google Chat messages.',
+    };
+  }
+};
+
+export const createGoogleChatSpace = async (
+  accessToken: string,
+  displayName: string
+): Promise<GoogleChatSpace> => {
+  const cleanDisplay = displayName.trim();
+  if (!cleanDisplay) {
+    throw new Error('Please enter a name for the Google Chat space.');
+  }
+  const res = await fetch('https://chat.googleapis.com/v1/spaces', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      spaceType: 'SPACE',
+      displayName: cleanDisplay,
+    }),
+  });
+  if (!res.ok) {
+    const rawText = await res.text().catch(() => '');
+    const parsed = parseGoogleChatApiError(res.status, rawText);
+    const err = new Error(parsed.message) as Error & {
+      isChatAppNotConfigured?: boolean;
+      isConsumerAccountUnsupported?: boolean;
+    };
+    err.isChatAppNotConfigured = parsed.isChatAppNotConfigured;
+    err.isConsumerAccountUnsupported = parsed.isConsumerAccountUnsupported;
+    throw err;
+  }
+  return res.json();
+};
+
+export const sendGoogleChatSpaceMessage = async (
+  accessToken: string,
+  spaceName: string,
+  text: string
+): Promise<{ name: string; text?: string; createTime?: string; spaceUrl: string }> => {
+  const spaceId = spaceName.replace(/^spaces\//, '').trim();
+  if (!spaceId) {
+    throw new Error('Invalid Google Chat space selected.');
+  }
+  const res = await fetch(
+    `https://chat.googleapis.com/v1/spaces/${encodeURIComponent(spaceId)}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text }),
+    }
+  );
+  if (!res.ok) {
+    const rawText = await res.text().catch(() => '');
+    const parsed = parseGoogleChatApiError(res.status, rawText);
+    const err = new Error(parsed.message) as Error & {
+      isChatAppNotConfigured?: boolean;
+      isConsumerAccountUnsupported?: boolean;
+    };
+    err.isChatAppNotConfigured = parsed.isChatAppNotConfigured;
+    err.isConsumerAccountUnsupported = parsed.isConsumerAccountUnsupported;
+    throw err;
+  }
+  const data = await res.json();
+  return {
+    name: data.name || '',
+    text: data.text,
+    createTime: data.createTime,
+    spaceUrl: buildGoogleChatSpaceUrl(spaceId),
+  };
+};
+
+export interface MeetOrChatReachResult {
+  channelUsed: 'meet_api' | 'chat_api' | 'meet_fallback' | 'chat_fallback';
+  launchUrl: string;
+  meetingCode?: string;
+  chatSpaceName?: string;
+  chatMessageId?: string;
+  chatConfigNotice?: {
+    message: string;
+    consoleUrl: string;
+    isChatAppNotConfigured?: boolean;
+    isConsumerAccountUnsupported?: boolean;
+  };
+  firestoreDocId?: string | null;
+  notificationId?: string | null;
+  googleTaskCreated: boolean;
+  gmailAlertSent: boolean;
+  webhookDispatched: boolean;
+  warnings: string[];
+}
+
+export const initiateMeetOrChatReach = async (params: {
+  preferredChannel: 'meet' | 'chat';
+  name: string;
+  email: string;
+  phone?: string;
+  message: string;
+  user?: User | null;
+  accessToken?: string | null;
+  selectedChatSpaceName?: string;
+  confirmedChatPost?: boolean;
+}): Promise<MeetOrChatReachResult> => {
+  const {
+    preferredChannel,
+    name,
+    email,
+    phone,
+    message,
+    user,
+    accessToken,
+    selectedChatSpaceName,
+    confirmedChatPost,
+  } = params;
+  const warnings: string[] = [];
+  let channelUsed: 'meet_api' | 'chat_api' | 'meet_fallback' | 'chat_fallback' =
+    preferredChannel === 'chat' ? 'chat_fallback' : 'meet_fallback';
+  let launchUrl =
+    preferredChannel === 'chat'
+      ? buildGoogleChatSpaceUrl(selectedChatSpaceName)
+      : 'https://meet.google.com/new';
+  let meetingCode: string | undefined;
+  let chatSpaceName: string | undefined = selectedChatSpaceName;
+  let chatMessageId: string | undefined;
+  let chatConfigNotice: MeetOrChatReachResult['chatConfigNotice'];
+
+  // Try real Google Meet Space creation via Meet API if requested & signed in
+  if (preferredChannel === 'meet' && accessToken) {
+    try {
+      const space = await createGoogleMeetSpace(accessToken);
+      if (space.meetingUri) {
+        launchUrl = space.meetingUri;
+        meetingCode = space.meetingCode;
+        channelUsed = 'meet_api';
+      }
+    } catch (err: any) {
+      warnings.push(
+        `Google Meet API space unavailable (${err?.message || 'falling back to Google Chat'}).`
+      );
+      channelUsed = 'chat_fallback';
+      launchUrl = buildGoogleChatSpaceUrl(selectedChatSpaceName);
+    }
+  } else if (
+    preferredChannel === 'chat' &&
+    accessToken &&
+    selectedChatSpaceName &&
+    confirmedChatPost
+  ) {
+    try {
+      const chatPayloadText = [
+        `Live Outreach from ${name} (${email}${phone ? `, ${phone}` : ''})`,
+        message,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      const sent = await sendGoogleChatSpaceMessage(
+        accessToken,
+        selectedChatSpaceName,
+        chatPayloadText
+      );
+      channelUsed = 'chat_api';
+      chatSpaceName = selectedChatSpaceName;
+      chatMessageId = sent.name;
+      launchUrl = sent.spaceUrl;
+    } catch (err: any) {
+      const noticeMsg =
+        err?.message ||
+        'Google Chat API is unavailable for this account; using direct Google Chat link + webhook fallback.';
+      chatConfigNotice = {
+        message: noticeMsg,
+        consoleUrl: GOOGLE_CHAT_CONSOLE_CONFIG_URL,
+        isChatAppNotConfigured: Boolean(err?.isChatAppNotConfigured),
+        isConsumerAccountUnsupported: Boolean(err?.isConsumerAccountUnsupported),
+      };
+      warnings.push(noticeMsg);
+      channelUsed = 'chat_fallback';
+      launchUrl = 'https://chat.google.com/';
+    }
+  } else if (preferredChannel === 'chat') {
+    channelUsed = 'chat_fallback';
+    launchUrl = buildGoogleChatSpaceUrl(selectedChatSpaceName);
+  }
+
+  let googleTaskCreated = false;
+  let googleTaskId: string | undefined;
+  let gmailAlertSent = false;
+
+  const taskTitle =
+    channelUsed === 'meet_api'
+      ? `Join Google Meet with ${name}${meetingCode ? ` (${meetingCode})` : ''}`
+      : channelUsed === 'chat_api' || preferredChannel === 'chat'
+      ? `Reply to ${name} via Google Chat (${email})`
+      : `Follow up Google Meet request from ${name}`;
+
+  if (accessToken && user) {
+    try {
+      const createdTask = await createGoogleTask(
+        accessToken,
+        taskTitle,
+        [
+          `Visitor: ${name}`,
+          `Email: ${email}`,
+          phone ? `Phone: ${phone}` : '',
+          `Channel Link: ${launchUrl}`,
+          `Message: ${message}`,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      );
+      googleTaskCreated = Boolean(createdTask?.id);
+      googleTaskId = createdTask?.id;
+    } catch (err: any) {
+      warnings.push(`Google Task queued: ${err?.message || 'Sign in with Tasks scope to auto-push'}`);
+    }
+
+    try {
+      const ownerEmail = await getSignedInWorkspaceEmail(accessToken, user.email);
+      if (ownerEmail) {
+        await sendGmailMessage(accessToken, {
+          to: ownerEmail,
+          replyTo: email,
+          subject: `[Live ${
+            channelUsed === 'chat_api' || channelUsed === 'chat_fallback'
+              ? 'Google Chat'
+              : 'Google Meet'
+          } Request] ${name}`,
+          textBody: [
+            `Visitor ${name} initiated ${
+              channelUsed === 'meet_api'
+                ? 'a Google Meet room'
+                : channelUsed === 'chat_api'
+                ? `a Google Chat message in ${chatSpaceName}`
+                : 'a Chat / Meet outreach'
+            }`,
+            `Email: ${email}`,
+            phone ? `Phone: ${phone}` : '',
+            `Direct Link: ${launchUrl}`,
+            ``,
+            `Message:`,
+            message,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        });
+        gmailAlertSent = true;
+      }
+    } catch {
+      // Webhook relay handles notification when Gmail send isn't active
+    }
+  }
+
+  const webhookResult = await dispatchWebhookNotification({
+    eventType: 'meet_chat',
+    scope: 'meet_chat_request',
+    title:
+      channelUsed === 'meet_api'
+        ? `Google Meet Created: ${name}`
+        : channelUsed === 'chat_api'
+        ? `Google Chat Message Posted: ${name}`
+        : `Google Chat / Meet Message from ${name}`,
+    summary: message || `Visitor wants to connect via ${preferredChannel === 'meet' ? 'Google Meet' : 'Google Chat'}.`,
+    visitorName: name,
+    visitorEmail: email,
+    visitorPhone: phone,
+    suggestedTaskTitle: taskTitle,
+    meetUri: launchUrl,
+  });
+
+  // Always save atomically in Firestore (`guestSubmissions` + `ownerNotifications`) so owner inbox tracks it
+  let firestoreDocId: string | null = null;
+  let notificationId: string | null = null;
+  try {
+    const batchRes = await submitGuestIntakeBatch(
+      {
+        scope: 'meet_chat_request',
+        name,
+        email,
+        phone,
+        location: 'Live Outreach',
+        category: preferredChannel,
+        categoryLabel:
+          channelUsed === 'meet_api'
+            ? 'Google Meet Space'
+            : channelUsed === 'chat_api'
+            ? 'Google Chat Space Message'
+            : preferredChannel === 'chat'
+            ? 'Google Chat Message'
+            : 'Google Meet / Chat Request',
+        remoteOnly: true,
+        details: message || `Requested live session via ${preferredChannel}. Link: ${launchUrl}`,
+        channel: preferredChannel,
+        meetUri: launchUrl,
+        googleFormSubmitted: false,
+        webhookNotified: webhookResult.webhookDispatched || webhookResult.emailDispatched,
+        ownerTaskSynced: googleTaskCreated,
+      },
+      {
+        sourceType: 'meet_chat',
+        title:
+          channelUsed === 'meet_api'
+            ? `Google Meet Room Ready — ${name}`
+            : channelUsed === 'chat_api'
+            ? `Google Chat Message Sent — ${name}`
+            : `Google Chat / Meet Outreach — ${name}`,
+        summary: message || `Connect link: ${launchUrl}`,
+        suggestedTaskTitle: taskTitle,
+        googleTaskId,
+        webhookDispatched: webhookResult.webhookDispatched || webhookResult.emailDispatched,
+      }
+    );
+    firestoreDocId = batchRes.docId;
+    notificationId = batchRes.notificationId;
+  } catch (err: any) {
+    warnings.push(`Firestore log warning: ${err?.message || 'Unable to log outreach'}`);
+  }
+
+  return {
+    channelUsed,
+    launchUrl,
+    meetingCode,
+    chatSpaceName,
+    chatMessageId,
+    chatConfigNotice,
+    firestoreDocId,
+    notificationId,
+    googleTaskCreated,
+    gmailAlertSent,
+    webhookDispatched: webhookResult.webhookDispatched || webhookResult.emailDispatched,
+    warnings,
+  };
+};
+
+// ============================================================================
+// AI Voice Conversation Recording + Batched Notification + Task Sync
+// ============================================================================
+
+export const recordAndNotifyVoiceSession = async (params: {
+  user?: User | null;
+  accessToken?: string | null;
+  visitorName?: string;
+  visitorEmail?: string;
+  visitorPhone?: string;
+  durationSeconds: number;
+  escalationSuggested: boolean;
+  transcriptEntries: Array<{ role: 'user' | 'assistant'; text: string; timestamp?: string }>;
+}): Promise<{
+  sessionId: string | null;
+  notificationId: string | null;
+  webhookDispatched: boolean;
+  googleTaskCreated: boolean;
+}> => {
+  const {
+    user,
+    accessToken,
+    visitorName,
+    visitorEmail,
+    visitorPhone,
+    durationSeconds,
+    escalationSuggested,
+    transcriptEntries,
+  } = params;
+
+  const formattedLines = transcriptEntries
+    .filter((entry) => entry.text && entry.text.trim().length > 0)
+    .slice(-80)
+    .map((entry) => {
+      const ts = entry.timestamp || new Date().toLocaleTimeString([], { hour12: false });
+      const speaker = entry.role === 'user' ? 'VISITOR' : 'NATE_AI';
+      return `[${ts}] [${speaker}] ${entry.text.trim()}`;
+    });
+
+  if (formattedLines.length === 0) {
+    return {
+      sessionId: null,
+      notificationId: null,
+      webhookDispatched: false,
+      googleTaskCreated: false,
+    };
+  }
+
+  const userTurns = transcriptEntries.filter((e) => e.role === 'user').map((e) => e.text.trim());
+  const firstTopic = userTurns[0] || transcriptEntries[0]?.text || 'Voice troubleshooting session';
+  const summary = `(${formattedLines.length} turns · ${Math.round(durationSeconds)}s${escalationSuggested ? ' · Escalation suggested' : ''}) First prompt: ${firstTopic}`.slice(
+    0,
+    950
+  );
+
+  const callerLabel = visitorName?.trim() || user?.displayName || visitorEmail?.trim() || 'AI Voice Visitor';
+  const taskTitle = `Follow up AI Voice session with ${callerLabel} (${Math.round(durationSeconds)}s)`;
+
+  let googleTaskId: string | undefined;
+  let googleTaskCreated = false;
+  if (accessToken && user) {
+    try {
+      const taskRes = await createGoogleTask(
+        accessToken,
+        taskTitle,
+        [
+          `Visitor: ${callerLabel}`,
+          visitorEmail ? `Email: ${visitorEmail}` : '',
+          visitorPhone ? `Phone: ${visitorPhone}` : '',
+          `Duration: ${Math.round(durationSeconds)}s (${formattedLines.length} turns)`,
+          ``,
+          `Transcript:`,
+          formattedLines.slice(0, 20).join('\n'),
+        ]
+          .filter(Boolean)
+          .join('\n')
+      );
+      if (taskRes?.id) {
+        googleTaskId = taskRes.id;
+        googleTaskCreated = true;
+      }
+    } catch {
+      // Queued cleanly in ownerNotifications for 1-click owner sync
+    }
+  }
+
+  const hookRes = await dispatchWebhookNotification({
+    eventType: 'ai_voice',
+    scope: 'ai_voice',
+    title: `AI Voice Session Recorded (${formattedLines.length} turns)`,
+    summary,
+    visitorName: callerLabel,
+    visitorEmail: visitorEmail || user?.email || undefined,
+    visitorPhone,
+    suggestedTaskTitle: taskTitle,
+    transcriptExcerpt: formattedLines.slice(0, 20),
+  });
+
+  let sessionId: string | null = null;
+  let notificationId: string | null = null;
+  try {
+    const saved = await saveVoiceConversationBatch({
+      userId: user?.uid || null,
+      emailVerified: Boolean(user?.emailVerified),
+      visitorName: callerLabel,
+      visitorEmail: visitorEmail || user?.email || undefined,
+      visitorPhone,
+      durationSeconds,
+      escalationSuggested,
+      summary,
+      transcript: formattedLines,
+      webhookNotified: hookRes.webhookDispatched || hookRes.emailDispatched,
+      googleTaskId,
+    });
+    sessionId = saved.docId;
+    notificationId = saved.notificationId;
+  } catch (err) {
+    console.warn('Unable to persist AI voice session in Firestore:', err);
+  }
+
+  return {
+    sessionId,
+    notificationId,
+    webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+    googleTaskCreated,
+  };
+};
+
+// ============================================================================
+// One-Click Batch Sync of Queued Guest/Voice Notifications into Google Tasks
+// ============================================================================
+
+export const syncPendingOwnerTasks = async (
+  accessToken: string,
+  notifications: OwnerNotificationRecord[]
+): Promise<{ syncedCount: number }> => {
+  const pending = notifications.filter((n) => n.id && n.needsGoogleTask && !n.taskSynced);
+  if (pending.length === 0) return { syncedCount: 0 };
+
+  const completed: Array<{ notificationId: string; googleTaskId: string }> = [];
+  for (const item of pending.slice(0, 20)) {
+    try {
+      const created = await createGoogleTask(
+        accessToken,
+        item.suggestedTaskTitle || `Follow up: ${item.visitorName}`,
+        [
+          `Source: ${item.sourceType}`,
+          `Visitor: ${item.visitorName}`,
+          item.visitorEmail ? `Email: ${item.visitorEmail}` : '',
+          item.visitorPhone ? `Phone: ${item.visitorPhone}` : '',
+          ``,
+          item.summary,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      );
+      if (created?.id && item.id) {
+        completed.push({ notificationId: item.id, googleTaskId: created.id });
+      }
+    } catch (err) {
+      console.warn('Error creating queued Google Task:', err);
+    }
+  }
+
+  if (completed.length > 0) {
+    await batchMarkNotificationsTaskSynced(completed);
+  }
+  return { syncedCount: completed.length };
+};
+
+// ============================================================================
+// Unified Ready-Made Intake Orchestrator (Optional Sign-In + Batched + Webhook)
 // ============================================================================
 
 export interface WorkspaceIntakePayload {
@@ -1049,6 +1828,7 @@ export interface WorkspaceIntakePayload {
 
 export interface WorkspaceExecutionReport {
   signedInAlertEmail: string;
+  isGuestSubmission: boolean;
   googleFormSubmitted: boolean;
   googleFormResponderUri?: string;
   gmailAlertSent: boolean;
@@ -1059,18 +1839,165 @@ export interface WorkspaceExecutionReport {
   contactAction?: 'created' | 'labeled_existing';
   calendarEvent?: CalendarCallbackEvent | null;
   firestoreDocId?: string | null;
+  notificationId?: string | null;
+  webhookDispatched: boolean;
   warnings: string[];
 }
 
+async function submitToReadyGoogleFormIfConfigured(
+  formConfig: FormConfigRecord | null,
+  scope: FormConfigScope,
+  intake: WorkspaceIntakePayload,
+  formattedSchedule: string
+): Promise<{ submitted: boolean; responderUri?: string; warning?: string }> {
+  const responderUri = formConfig?.responderUri || getDefaultReadyFormUrl(scope);
+  if (!responderUri) {
+    return { submitted: false };
+  }
+  try {
+    const parsed = parseGoogleFormLinkOrId(responderUri);
+    const formRes = await fetch('/api/forms/submit-entry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formId: formConfig?.formId || parsed?.formId || '',
+        responderUri: parsed?.responderUri || responderUri,
+        answers: {
+          name: intake.name,
+          email: intake.email,
+          phone: intake.phone || '',
+          location: intake.location || '',
+          organization: intake.organization || '',
+          category: intake.category,
+          categoryLabel: intake.categoryLabel,
+          remoteOnly: intake.remoteOnly ? 'Yes' : 'No',
+          budgetOrTimeline: intake.budgetOrTimeline || '',
+          preferredDateTime: formattedSchedule || '',
+          details: intake.details || '',
+        },
+      }),
+    });
+    const formJson = await formRes.json();
+    return {
+      submitted: Boolean(formJson?.submitted),
+      responderUri: parsed?.responderUri || responderUri,
+      warning: !formJson?.submitted && formJson?.reason ? `Google Form entry notice: ${formJson.reason}` : undefined,
+    };
+  } catch (err: any) {
+    return {
+      submitted: false,
+      responderUri,
+      warning: `Google Form forwarding notice: ${err?.message || 'Network error'}`,
+    };
+  }
+}
+
+export const executeGuestIntake = async (params: {
+  intake: WorkspaceIntakePayload;
+  formConfig?: FormConfigRecord | null;
+}): Promise<WorkspaceExecutionReport> => {
+  const { intake, formConfig = null } = params;
+  const warnings: string[] = [];
+
+  const formattedSchedule = intake.preferredDateTime
+    ? new Date(intake.preferredDateTime).toLocaleString([], {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+    : '';
+
+  // 1. Mirror into ready/configured Google Form if URL is available (no generation required)
+  const formRes = await submitToReadyGoogleFormIfConfigured(
+    formConfig,
+    intake.scope,
+    intake,
+    formattedSchedule
+  );
+  if (formRes.warning) warnings.push(formRes.warning);
+
+  // 2. Dispatch instant webhook + email alert & suggested follow-up task
+  const scopeTitle = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
+  const taskTitle = `Reply to ${intake.name} — ${scopeTitle} (${intake.categoryLabel})`;
+  const hookRes = await dispatchWebhookNotification({
+    eventType: intake.scope,
+    scope: intake.scope,
+    title: `New ${scopeTitle} Submission (${intake.categoryLabel})`,
+    summary: intake.details || 'Submitted via ready-made website form',
+    visitorName: intake.name,
+    visitorEmail: intake.email,
+    visitorPhone: intake.phone,
+    preferredDateTime: formattedSchedule || undefined,
+    suggestedTaskTitle: taskTitle,
+  });
+
+  // 3. Atomic Batched Write (`guestSubmissions` + `ownerNotifications`)
+  let firestoreDocId: string | null = null;
+  let notificationId: string | null = null;
+  try {
+    const batchResult = await submitGuestIntakeBatch(
+      {
+        scope: intake.scope,
+        name: intake.name,
+        email: intake.email,
+        phone: intake.phone,
+        location: intake.location,
+        organization: intake.organization,
+        category: intake.category,
+        categoryLabel: intake.categoryLabel,
+        remoteOnly: Boolean(intake.remoteOnly),
+        budgetOrTimeline: intake.budgetOrTimeline,
+        preferredDateTime: formattedSchedule || undefined,
+        details: intake.details || 'Submitted via ready-made website form',
+        channel: 'form',
+        googleFormSubmitted: formRes.submitted,
+        webhookNotified: hookRes.webhookDispatched || hookRes.emailDispatched,
+        ownerTaskSynced: false,
+      },
+      {
+        sourceType: intake.scope,
+        title: `New ${scopeTitle} Entry — ${intake.name}`,
+        summary: `${intake.categoryLabel}${formattedSchedule ? ` · Preferred: ${formattedSchedule}` : ''}\n${intake.details || ''}`.trim(),
+        suggestedTaskTitle: taskTitle,
+        webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+      }
+    );
+    firestoreDocId = batchResult.docId;
+    notificationId = batchResult.notificationId;
+  } catch (err: any) {
+    warnings.push(`Firestore persistence notice: ${err?.message || 'Unable to store guest submission'}`);
+  }
+
+  return {
+    signedInAlertEmail: 'furtheraptitudes@gmail.com',
+    isGuestSubmission: true,
+    googleFormSubmitted: formRes.submitted,
+    googleFormResponderUri: formRes.responderUri,
+    gmailAlertSent: hookRes.emailDispatched,
+    googleTaskCreated: false,
+    taskItem: null,
+    contactLabeled: false,
+    calendarEvent: null,
+    firestoreDocId,
+    notificationId,
+    webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+    warnings,
+  };
+};
+
 export const executeWorkspaceIntake = async (params: {
-  user: User;
-  accessToken: string;
+  user?: User | null;
+  accessToken?: string | null;
   intake: WorkspaceIntakePayload;
   formConfig: FormConfigRecord | null;
 }): Promise<WorkspaceExecutionReport> => {
   const { user, accessToken, intake, formConfig } = params;
-  const warnings: string[] = [];
 
+  // Optional sign-in: seamlessly run guest atomic intake if visitor is not signed in
+  if (!user || !accessToken) {
+    return executeGuestIntake({ intake, formConfig });
+  }
+
+  const warnings: string[] = [];
   const signedInAlertEmail = await getSignedInWorkspaceEmail(accessToken, user.email);
   const formattedSchedule = intake.preferredDateTime
     ? new Date(intake.preferredDateTime).toLocaleString([], {
@@ -1079,57 +2006,16 @@ export const executeWorkspaceIntake = async (params: {
       })
     : '';
 
-  // 1. Ensure FormConfig exists (auto-create if none linked yet so every Pure Computers & Hire Me entry saves into Google Forms!)
-  let activeFormConfig = formConfig;
-  if (!activeFormConfig) {
-    try {
-      activeFormConfig = await loadOrLinkFormConfig({
-        user,
-        accessToken,
-        scope: intake.scope,
-        autoCreate: true,
-      });
-    } catch (err: any) {
-      warnings.push(`Google Form auto-setup skipped: ${err?.message || 'Permission or network error'}`);
-    }
-  }
+  // 1. Optional Google Form forwarding if already linked or default env URL is set (never forces creation!)
+  const formRes = await submitToReadyGoogleFormIfConfigured(
+    formConfig,
+    intake.scope,
+    intake,
+    formattedSchedule
+  );
+  if (formRes.warning) warnings.push(formRes.warning);
 
-  // 2. Submit entry to Google Form responder endpoint
-  let googleFormSubmitted = false;
-  if (activeFormConfig?.responderUri) {
-    try {
-      const formRes = await fetch('/api/forms/submit-entry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          formId: activeFormConfig.formId,
-          responderUri: activeFormConfig.responderUri,
-          answers: {
-            name: intake.name,
-            email: intake.email,
-            phone: intake.phone || '',
-            location: intake.location || '',
-            organization: intake.organization || '',
-            category: intake.category,
-            categoryLabel: intake.categoryLabel,
-            remoteOnly: intake.remoteOnly ? 'Yes' : 'No',
-            budgetOrTimeline: intake.budgetOrTimeline || '',
-            preferredDateTime: formattedSchedule || '',
-            details: intake.details || '',
-          },
-        }),
-      });
-      const formJson = await formRes.json();
-      googleFormSubmitted = Boolean(formJson?.submitted);
-      if (!googleFormSubmitted && formJson?.reason) {
-        warnings.push(`Google Form entry notice: ${formJson.reason}`);
-      }
-    } catch (err: any) {
-      warnings.push(`Google Form submission failed: ${err?.message || 'Network error'}`);
-    }
-  }
-
-  // 3. Create 30-min Google Calendar Event if preferredDateTime was provided
+  // 2. Create 30-min Google Calendar Event if preferredDateTime was provided
   let calendarEvent: CalendarCallbackEvent | null = null;
   if (intake.preferredDateTime) {
     try {
@@ -1159,12 +2045,12 @@ export const executeWorkspaceIntake = async (params: {
     }
   }
 
-  // 4. Send Gmail Alert to signed-in Google Workspace email (+ Nate if requested & different)
+  // 3. Send Gmail Alert to signed-in Google Workspace email
   let gmailAlertSent = false;
   let gmailMessageId: string | undefined;
+  const scopeTitle = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
   if (signedInAlertEmail) {
     try {
-      const scopeTitle = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
       const alertLines = [
         `New Form Submission Received — ${scopeTitle}`,
         `==================================================`,
@@ -1181,8 +2067,8 @@ export const executeWorkspaceIntake = async (params: {
           ? `Scheduled Callback / Work (30-min Calendar Event): ${formattedSchedule}`
           : null,
         calendarEvent?.htmlLink ? `Google Calendar Event Link: ${calendarEvent.htmlLink}` : null,
-        activeFormConfig?.responderUri
-          ? `Linked Google Form: ${activeFormConfig.responderUri} (${googleFormSubmitted ? 'Response Recorded' : 'Open Form'})`
+        formRes.responderUri
+          ? `Linked Google Form: ${formRes.responderUri} (${formRes.submitted ? 'Response Recorded' : 'Open Form'})`
           : null,
         ``,
         `Details / Message:`,
@@ -1209,16 +2095,13 @@ export const executeWorkspaceIntake = async (params: {
     } catch (err: any) {
       warnings.push(`Gmail notification failed: ${err?.message || 'Check Gmail permissions'}`);
     }
-  } else {
-    warnings.push('No signed-in Google Workspace email resolved for Gmail alert.');
   }
 
-  // 5. Create follow-up "Reply to ..." Google Task
+  // 4. Create follow-up "Reply to ..." Google Task
   let taskItem: GoogleTaskItem | null = null;
   let googleTaskCreated = false;
+  const taskTitle = `Reply to ${intake.name} — ${scopeTitle} (${intake.categoryLabel})`;
   try {
-    const scopeLabel = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
-    const taskTitle = `Reply to ${intake.name} — ${scopeLabel} (${intake.categoryLabel})`;
     const taskNotes = [
       `Email: ${intake.email}`,
       intake.phone ? `Phone: ${intake.phone}` : '',
@@ -1240,7 +2123,7 @@ export const executeWorkspaceIntake = async (params: {
     warnings.push(`Google Task error: ${err?.message || 'Unknown error'}`);
   }
 
-  // 6. Add / Label customer in Google Contacts under "Customers from form"
+  // 5. Add / Label customer in Google Contacts under "Customers from form"
   let contactLabeled = false;
   let contactAction: 'created' | 'labeled_existing' | undefined;
   try {
@@ -1250,7 +2133,7 @@ export const executeWorkspaceIntake = async (params: {
       phone: intake.phone,
       organization: intake.organization,
       location: intake.location,
-      notes: `${intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire / Contact Me'} inquiry (${intake.categoryLabel}): ${intake.details || 'Submitted via portfolio form'}`,
+      notes: `${scopeTitle} inquiry (${intake.categoryLabel}): ${intake.details || 'Submitted via portfolio form'}`,
     });
     contactLabeled = true;
     contactAction = contactResult.action;
@@ -1258,51 +2141,91 @@ export const executeWorkspaceIntake = async (params: {
     warnings.push(`Google Contacts labeling failed: ${err?.message || 'Check Contacts permissions'}`);
   }
 
-  // 7. Save verified record to Firestore
+  // 6. Dispatch Webhook Notification
+  const hookRes = await dispatchWebhookNotification({
+    eventType: intake.scope,
+    scope: intake.scope,
+    title: `New ${scopeTitle} Submission (${intake.categoryLabel})`,
+    summary: intake.details || 'Submitted via website form',
+    visitorName: intake.name,
+    visitorEmail: intake.email,
+    visitorPhone: intake.phone,
+    preferredDateTime: formattedSchedule || undefined,
+    suggestedTaskTitle: taskTitle,
+  });
+
+  // 7. Save verified record + OwnerNotification atomically via writeBatch
   let firestoreDocId: string | null = null;
+  let notificationId: string | null = null;
   try {
     if (intake.scope === 'pure_computers') {
       const validCats = ['build', 'repair', 'it', 'data'] as const;
       const cat = validCats.includes(intake.category as any)
         ? (intake.category as 'build' | 'repair' | 'it' | 'data')
         : 'repair';
-      firestoreDocId = await saveConsultationRequest({
-        userId: user.uid,
-        userEmail: intake.email,
-        userName: intake.name,
-        serviceCategory: cat,
-        remoteOnly: Boolean(intake.remoteOnly),
-        details: intake.details || 'Custom service quote request',
-        phone: intake.phone || 'Not provided',
-        preferredDateTime: formattedSchedule || undefined,
-        googleFormSubmitted,
-        gmailAlertSent,
-        googleTaskCreated,
-        calendarEventLink: calendarEvent?.htmlLink,
-        contactLabeled,
-      });
+      const batchRes = await submitConsultationBatch(
+        {
+          userId: user.uid,
+          userEmail: intake.email,
+          userName: intake.name,
+          serviceCategory: cat,
+          remoteOnly: Boolean(intake.remoteOnly),
+          details: intake.details || 'Custom service quote request',
+          phone: intake.phone || 'Not provided',
+          preferredDateTime: formattedSchedule || undefined,
+          googleFormSubmitted: formRes.submitted,
+          gmailAlertSent,
+          googleTaskCreated,
+          calendarEventLink: calendarEvent?.htmlLink,
+          contactLabeled,
+          webhookNotified: hookRes.webhookDispatched || hookRes.emailDispatched,
+        },
+        {
+          sourceType: 'pure_computers',
+          title: `New Pure Computers Entry — ${intake.name}`,
+          summary: `${intake.categoryLabel}${formattedSchedule ? ` · Preferred: ${formattedSchedule}` : ''}\n${intake.details || ''}`.trim(),
+          suggestedTaskTitle: taskTitle,
+          googleTaskId: taskItem?.id,
+          webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+        }
+      );
+      firestoreDocId = batchRes.docId;
+      notificationId = batchRes.notificationId;
     } else {
       const validTypes = ['employer', 'contract', 'portfolio_build'] as const;
       const inquiryType = validTypes.includes(intake.category as any)
         ? (intake.category as 'employer' | 'contract' | 'portfolio_build')
         : 'contract';
-      firestoreDocId = await saveHireInquiry({
-        userId: user.uid,
-        name: intake.name,
-        email: intake.email,
-        phone: intake.phone,
-        location: intake.location || 'Unspecified',
-        organization: intake.organization,
-        inquiryType,
-        budgetOrTimeline: intake.budgetOrTimeline,
-        message: intake.details || 'Inquiry submitted via Hire Me / Contact Me form',
-        preferredDateTime: formattedSchedule || undefined,
-        googleFormSubmitted,
-        gmailAlertSent,
-        googleTaskCreated,
-        calendarEventLink: calendarEvent?.htmlLink,
-        contactLabeled,
-      });
+      const batchRes = await submitHireInquiryBatch(
+        {
+          userId: user.uid,
+          name: intake.name,
+          email: intake.email,
+          phone: intake.phone,
+          location: intake.location || 'Unspecified',
+          organization: intake.organization,
+          inquiryType,
+          budgetOrTimeline: intake.budgetOrTimeline,
+          message: intake.details || 'Inquiry submitted via Hire Me / Contact Me form',
+          preferredDateTime: formattedSchedule || undefined,
+          googleFormSubmitted: formRes.submitted,
+          gmailAlertSent,
+          googleTaskCreated,
+          calendarEventLink: calendarEvent?.htmlLink,
+          contactLabeled,
+          webhookNotified: hookRes.webhookDispatched || hookRes.emailDispatched,
+        },
+        {
+          sourceType: 'hire_me',
+          title: `New Hire / Contact Inquiry — ${intake.name}`,
+          summary: `${intake.categoryLabel}${formattedSchedule ? ` · Preferred: ${formattedSchedule}` : ''}\n${intake.details || ''}`.trim(),
+          suggestedTaskTitle: taskTitle,
+          googleTaskId: taskItem?.id,
+          webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+        }
+      );
+      firestoreDocId = batchRes.docId;
+      notificationId = batchRes.notificationId;
     }
   } catch (err: any) {
     warnings.push(`Firestore sync notice: ${err?.message || 'Unable to save record'}`);
@@ -1310,8 +2233,9 @@ export const executeWorkspaceIntake = async (params: {
 
   return {
     signedInAlertEmail,
-    googleFormSubmitted,
-    googleFormResponderUri: activeFormConfig?.responderUri,
+    isGuestSubmission: false,
+    googleFormSubmitted: formRes.submitted,
+    googleFormResponderUri: formRes.responderUri,
     gmailAlertSent,
     gmailMessageId,
     googleTaskCreated,
@@ -1320,6 +2244,8 @@ export const executeWorkspaceIntake = async (params: {
     contactAction,
     calendarEvent,
     firestoreDocId,
+    notificationId,
+    webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
     warnings,
   };
 };
