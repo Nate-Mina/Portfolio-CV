@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b1120"/>
+  <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="#10b981" stroke-width="24"/>
+  <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-weight="700" font-size="210" letter-spacing="-8" fill="#10b981">NM</text>
+</svg>

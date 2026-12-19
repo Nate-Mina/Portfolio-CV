@@ -73,9 +73,9 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
   const getLevelClass = (level: number) => {
     switch (level) {
       case 0:
-        return 'bg-slate-900 border-slate-800/80';
+        return 'bg-surface border-edge';
       case 1:
-        return 'bg-emerald-950 border-emerald-900/50 text-emerald-400';
+        return 'bg-accent-soft border-emerald-900/50 text-emerald-700 dark:text-emerald-400';
       case 2:
         return 'bg-emerald-800/80 border-emerald-700/60';
       case 3:
@@ -83,7 +83,7 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
       case 4:
         return 'bg-emerald-400 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.5)]';
       default:
-        return 'bg-slate-900 border-slate-800';
+        return 'bg-surface border-edge';
     }
   };
 
@@ -92,35 +92,35 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
       <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-edge pb-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400">
             <GitCommit className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-mono font-bold text-slate-100">
+              <h2 className="text-base sm:text-lg font-mono font-bold text-ink">
                 GitHub Development Activity &amp; Contributions
               </h2>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 font-bold">
                 Live GitHub Graph
               </span>
             </div>
-            <p className="text-xs font-sans text-slate-400 mt-0.5">
+            <p className="text-xs font-sans text-ink-muted mt-0.5">
               Verified daily open-source contributions for @Nate-Mina ({selectedYear})
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl bg-slate-950 border border-slate-800 p-1">
+          <div className="flex items-center rounded-xl bg-surface-inset border border-edge p-1">
             <button
               type="button"
               onClick={() => setSelectedYear('2026')}
               className={`px-3 py-1 rounded-lg text-xs font-mono transition-all ${
                 selectedYear === '2026'
                   ? 'bg-emerald-600 text-white font-bold shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               2026
@@ -131,7 +131,7 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
               className={`px-3 py-1 rounded-lg text-xs font-mono transition-all ${
                 selectedYear === '2025'
                   ? 'bg-emerald-600 text-white font-bold shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               2025
@@ -142,20 +142,20 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
             type="button"
             onClick={() => loadContributions(selectedYear, true)}
             disabled={loading}
-            className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-mono transition-colors disabled:opacity-50"
+            className="p-2 rounded-xl bg-surface hover:bg-surface-hover border border-edge text-ink-body text-xs font-mono transition-colors disabled:opacity-50"
             title="Refresh contributions graph"
           >
-            <RefreshCw className={`w-4 h-4 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-emerald-700 dark:text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
           <a
             href="https://github.com/Nate-Mina"
             target="_blank"
             rel="noopener noreferrer"
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono flex items-center gap-1.5 transition-colors"
+            className="p-2 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body text-xs font-mono flex items-center gap-1.5 transition-colors"
             title="View Nate-Mina GitHub Profile"
           >
-            <ExternalLink className="w-4 h-4 text-emerald-400" />
+            <ExternalLink className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
             <span className="hidden sm:inline">Profile</span>
           </a>
         </div>
@@ -163,49 +163,49 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
 
       {/* Stats Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
+        <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
             <Award className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Total Contributions</div>
-            <div className="text-sm font-mono font-bold text-slate-100">
+            <div className="text-[10px] font-mono text-ink-muted uppercase">Total Contributions</div>
+            <div className="text-sm font-mono font-bold text-ink">
               {loading && !data ? '...' : totalContributions.toLocaleString()}
             </div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400">
+        <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
             <Flame className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Current Streak</div>
-            <div className="text-sm font-mono font-bold text-slate-100">
+            <div className="text-[10px] font-mono text-ink-muted uppercase">Current Streak</div>
+            <div className="text-sm font-mono font-bold text-ink">
               {loading && !data ? '...' : `${data?.currentStreak ?? 0} Days`}
             </div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400">
+        <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-400">
             <Calendar className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Longest Streak</div>
-            <div className="text-sm font-mono font-bold text-slate-100">
+            <div className="text-[10px] font-mono text-ink-muted uppercase">Longest Streak</div>
+            <div className="text-sm font-mono font-bold text-ink">
               {loading && !data ? '...' : `${data?.longestStreak ?? 0} Days`}
             </div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-violet-500/10 text-violet-400">
+        <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-400">
             <GitCommit className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Active Days</div>
-            <div className="text-sm font-mono font-bold text-emerald-400">
+            <div className="text-[10px] font-mono text-ink-muted uppercase">Active Days</div>
+            <div className="text-sm font-mono font-bold text-emerald-700 dark:text-emerald-400">
               {loading && !data ? '...' : `${data?.activeDays ?? 0} (${data?.activeRate ?? 0}%)`}
             </div>
           </div>
@@ -213,19 +213,19 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
       </div>
 
       {/* Heatmap Matrix Container */}
-      <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-        <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+      <div className="p-4 rounded-xl bg-surface-inset border border-edge space-y-3">
+        <div className="flex items-center justify-between text-xs font-mono text-ink-muted">
           <span>
             {loading && !data
               ? `Loading ${selectedYear} contributions...`
               : `${totalContributions.toLocaleString()} contributions in ${selectedYear}`}
           </span>
           {hoveredCell ? (
-            <span className="text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+            <span className="text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
               {hoveredCell.count} {hoveredCell.count === 1 ? 'contribution' : 'contributions'} on {hoveredCell.date}
             </span>
           ) : (
-            <span className="text-slate-500 flex items-center gap-1">
+            <span className="text-ink-subtle flex items-center gap-1">
               <Info className="w-3.5 h-3.5" /> Hover boxes for details
             </span>
           )}
@@ -234,17 +234,17 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
         {error && !data ? (
           <div className="py-8 flex flex-col items-center justify-center gap-3 text-center">
             <AlertCircle className="w-5 h-5 text-rose-400" />
-            <p className="text-xs font-mono text-slate-400">{error}</p>
+            <p className="text-xs font-mono text-ink-muted">{error}</p>
             <button
               type="button"
               onClick={() => loadContributions(selectedYear, true)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-emerald-400"
+              className="px-3 py-1.5 rounded-lg bg-surface-deep hover:bg-surface-hover text-xs font-mono text-emerald-700 dark:text-emerald-400"
             >
               Retry Sync
             </button>
           </div>
         ) : loading && weeks.length === 0 ? (
-          <div className="h-28 w-full rounded-lg bg-slate-900/60 animate-pulse" />
+          <div className="h-28 w-full rounded-lg bg-surface-elevated animate-pulse" />
         ) : (
           <div className="overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-slate-800">
             <div className="inline-flex gap-1 min-w-full">
@@ -272,7 +272,7 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
         )}
 
         {/* Legend & Month labels footer */}
-        <div className="flex flex-col sm:flex-row items-center justify-between pt-2 border-t border-slate-800/80 text-[11px] font-mono text-slate-400 gap-2">
+        <div className="flex flex-col sm:flex-row items-center justify-between pt-2 border-t border-edge text-[11px] font-mono text-ink-muted gap-2">
           <div className="flex items-center gap-2">
             <span>Jan</span>
             <span className="text-slate-600">•</span>
@@ -291,8 +291,8 @@ export const GithubContributionsHeatmap: React.FC<GithubContributionsHeatmapProp
 
           <div className="flex items-center gap-1.5">
             <span>Less</span>
-            <div className="w-3 h-3 rounded-sm bg-slate-900 border border-slate-800" />
-            <div className="w-3 h-3 rounded-sm bg-emerald-950 border border-emerald-900" />
+            <div className="w-3 h-3 rounded-sm bg-surface border border-edge" />
+            <div className="w-3 h-3 rounded-sm bg-accent-soft border border-emerald-900" />
             <div className="w-3 h-3 rounded-sm bg-emerald-800 border border-emerald-700" />
             <div className="w-3 h-3 rounded-sm bg-emerald-600 border border-emerald-500" />
             <div className="w-3 h-3 rounded-sm bg-emerald-400 border border-emerald-300" />

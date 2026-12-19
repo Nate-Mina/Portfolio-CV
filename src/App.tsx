@@ -7,6 +7,9 @@ import type { HireInquiryType } from './components/HireMePage';
 import { Footer } from './components/Footer';
 import { ToastProvider } from './context/ToastContext';
 import { ToastContainer } from './components/Toast';
+import { PersistentMiniPlayer, PersistentMusicState } from './components/PersistentMiniPlayer';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import type { MusicGalleryControlCommand } from './music-gallery/App';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
@@ -69,11 +72,11 @@ class TabErrorBoundary extends BaseComponent {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="max-w-xl mx-auto my-12 p-6 rounded-2xl bg-slate-900/90 border border-slate-800 text-center space-y-4 shadow-xl">
-          <p className="text-sm font-mono font-bold text-slate-100">
+        <div className="max-w-xl mx-auto my-12 p-6 rounded-2xl surface-card border text-center space-y-4">
+          <p className="text-sm font-mono font-bold text-ink">
             Could not load this view right now.
           </p>
-          <p className="text-xs font-mono text-slate-400 break-words">
+          <p className="text-xs font-mono text-ink-muted break-words">
             {this.state.message}
           </p>
           <button
@@ -108,6 +111,9 @@ const MusicPage = lazyWithRetry(() =>
 const HireMePage = lazyWithRetry(() =>
   import('./components/HireMePage').then((m) => ({ default: m.HireMePage }))
 );
+const CaseStudiesPage = lazyWithRetry(() =>
+  import('./components/CaseStudiesPage').then((m) => ({ default: m.CaseStudiesPage }))
+);
 const TerminalModal = lazyWithRetry(() =>
   import('./components/TerminalModal').then((m) => ({ default: m.TerminalModal }))
 );
@@ -122,8 +128,8 @@ const AIAssistantWidget = lazyWithRetry(() =>
 );
 
 const TabLoadingFallback: React.FC = () => (
-  <div className="max-w-5xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-3 text-xs font-mono text-slate-400">
-    <div className="w-6 h-6 rounded-full border-2 border-emerald-500/30 border-t-emerald-400 animate-spin" />
+  <div className="max-w-5xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-3 text-xs font-mono text-ink-muted">
+    <div className="w-6 h-6 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
     <span>Loading view...</span>
   </div>
 );
@@ -179,9 +185,19 @@ export default function App() {
   });
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [assistantLaunchNonce, setAssistantLaunchNonce] = useState(0);
+  const [hasVisitedMusic, setHasVisitedMusic] = useState(() => getInitialTabFromUrl() === 'music');
+  const [musicControl, setMusicControl] = useState<MusicGalleryControlCommand | null>(null);
+  const [musicSnapshot, setMusicSnapshot] = useState<PersistentMusicState>({
+    currentTrack: null,
+    isPlaying: false,
+    hasInteracted: false,
+    playbackTime: 0,
+    playbackDuration: 0,
+  });
 
   useEffect(() => {
     const mode = currentTheme.isLight ? 'light' : 'dark';
+    document.documentElement.classList.toggle('dark', !currentTheme.isLight);
     document.documentElement.setAttribute('data-theme', mode);
     document.documentElement.setAttribute('data-theme-id', currentTheme.id);
     document.documentElement.style.colorScheme = mode;
@@ -194,6 +210,9 @@ export default function App() {
 
   const setActiveTab = useCallback((tab: PortfolioTabId) => {
     setActiveTabState(tab);
+    if (tab === 'music') {
+      setHasVisitedMusic(true);
+    }
     if (tab === 'purecomp') {
       setAssistantLaunchNonce((n) => n + 1);
     }
@@ -206,13 +225,19 @@ export default function App() {
     }
   }, []);
 
+  const sendMusicControl = useCallback((action: MusicGalleryControlCommand['action']) => {
+    setMusicControl((prev) => ({ action, nonce: (prev?.nonce || 0) + 1 }));
+  }, []);
+
   useEffect(() => {
     const handleHashChange = () => {
       const hashKey = window.location.hash.replace(/^#/, '').toLowerCase();
       if (!hashKey) {
         setActiveTabState('links');
       } else if (HASH_ALIASES[hashKey] && VALID_TABS.includes(HASH_ALIASES[hashKey])) {
-        setActiveTabState(HASH_ALIASES[hashKey]);
+        const matchedTab = HASH_ALIASES[hashKey];
+        setActiveTabState(matchedTab);
+        if (matchedTab === 'music') setHasVisitedMusic(true);
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -268,6 +293,7 @@ export default function App() {
             onOpenTerminal={() => setIsTerminalOpen(true)}
             onOpenGallery={() => setIsGalleryOpen(true)}
             onOpenCustomQr={(url, title) => handleOpenQr(url, title)}
+            onNavigateTab={setActiveTab}
           />
         )}
 
@@ -297,12 +323,17 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'music' && (
-              <MusicPage
-                currentTheme={currentTheme}
-                onOpenTerminal={() => setIsTerminalOpen(true)}
-                onOpenCustomQr={(url, title) => handleOpenQr(url, title)}
-              />
+            {hasVisitedMusic && (
+              <div className={activeTab === 'music' ? 'block' : 'hidden'}>
+                <MusicPage
+                  currentTheme={currentTheme}
+                  isActiveTab={activeTab === 'music'}
+                  onOpenTerminal={() => setIsTerminalOpen(true)}
+                  onOpenCustomQr={(url, title) => handleOpenQr(url, title)}
+                  externalControl={musicControl}
+                  onPlaybackStateChange={setMusicSnapshot}
+                />
+              </div>
             )}
 
             {activeTab === 'resume' && (
@@ -310,6 +341,18 @@ export default function App() {
                 currentTheme={currentTheme}
                 onOpenTerminal={() => setIsTerminalOpen(true)}
                 onOpenGallery={() => setIsGalleryOpen(true)}
+                onNavigateTab={setActiveTab}
+              />
+            )}
+
+            {activeTab === 'cases' && (
+              <CaseStudiesPage
+                currentTheme={currentTheme}
+                onNavigateTab={setActiveTab}
+                onOpenHire={(preset = 'contract') => {
+                  setHirePreset(preset);
+                  setActiveTab('hire');
+                }}
               />
             )}
 
@@ -322,48 +365,6 @@ export default function App() {
             )}
           </Suspense>
         </TabErrorBoundary>
-
-        {activeTab === 'cases' && (
-          <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
-            <div className="text-center space-y-2">
-              <h2 className="text-3xl font-mono font-bold text-slate-100">
-                Proven Metrics &amp; Selected Case Studies
-              </h2>
-              <p className="text-sm font-mono text-slate-400">
-                Detailed breakdowns of industrial process optimization, custom hardware engineering, and AI pipelines
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {profileData.caseStudies.map((cs) => (
-                <div
-                  key={cs.id}
-                  className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 shadow-xl`}
-                >
-                  <div className="text-xs font-mono uppercase text-emerald-400 font-bold">
-                    {cs.category}
-                  </div>
-                  <h3 className="text-lg font-mono font-bold text-slate-100">
-                    {cs.title}
-                  </h3>
-                  <p className="text-xs font-sans text-slate-300 leading-relaxed">
-                    {cs.description}
-                  </p>
-
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-center">
-                    <div className="text-xs font-mono text-slate-400">{cs.metricLabel}</div>
-                    <div className="text-3xl font-mono font-bold text-emerald-400">{cs.metricValue}</div>
-                    <div className="text-[11px] font-mono text-slate-500 mt-1">{cs.formula}</div>
-                  </div>
-
-                  <p className="text-xs font-sans text-slate-400 italic">
-                    &ldquo;{cs.impactText}&rdquo;
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </main>
 
       {/* Terminal Command Modal (loaded on demand) */}
@@ -408,6 +409,21 @@ export default function App() {
             pureCompLaunchNonce={assistantLaunchNonce}
           />
         </Suspense>
+
+        {/* Persistent Music Mini-Player when away from Music tab */}
+        {activeTab !== 'music' && musicSnapshot.hasInteracted && musicSnapshot.currentTrack && (
+          <PersistentMiniPlayer
+            state={musicSnapshot}
+            onTogglePlay={() => sendMusicControl('toggle')}
+            onPrev={() => sendMusicControl('prev')}
+            onNext={() => sendMusicControl('next')}
+            onOpenMusicTab={() => setActiveTab('music')}
+            onDismiss={() => sendMusicControl('stop')}
+          />
+        )}
+
+        {/* Offline status indicator */}
+        <OfflineIndicator />
 
         {/* Global Toast Container */}
         <ToastContainer />

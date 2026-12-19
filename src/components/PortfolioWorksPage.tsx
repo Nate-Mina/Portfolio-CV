@@ -286,67 +286,48 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
       {/* Header Banner */}
-      <div className={`p-8 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-2xl space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-mono">
+      <div className={`p-6 sm:p-8 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4`}>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-edge pb-4">
+          <div className="space-y-1.5">
+            <div className="text-xs font-mono uppercase tracking-wider text-accent-ink font-semibold flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Interactive App Deployments &amp; Portfolio</span>
             </div>
-            <h1 className="text-3xl md:text-4xl font-mono font-bold text-slate-100 tracking-tight">
+            <h1 className="text-2xl sm:text-4xl font-mono font-bold text-ink tracking-tight">
               Portfolio &amp; Deployed Works
             </h1>
           </div>
 
-          {/* Category Filter Pills */}
-          <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
-            <button
-              onClick={() => setFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                filter === 'all'
-                  ? 'bg-emerald-600 text-white font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              All Projects ({portfolioProjects.length})
-            </button>
-            <button
-              onClick={() => setFilter('aistudio')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                filter === 'aistudio'
-                  ? 'bg-emerald-600 text-white font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              AI Studio Apps
-            </button>
-            <button
-              onClick={() => setFilter('web')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                filter === 'web'
-                  ? 'bg-emerald-600 text-white font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Web Portals
-            </button>
-            <button
-              onClick={() => setFilter('systems')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                filter === 'systems'
-                  ? 'bg-emerald-600 text-white font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Systems Tools
-            </button>
+          {/* Category Filter Bar */}
+          <div className="flex items-center gap-1.5 bg-surface-inset p-1.5 rounded-xl border border-edge overflow-x-auto no-scrollbar max-w-full">
+            {(
+              [
+                { id: 'all', label: `All (${portfolioProjects.length})` },
+                { id: 'aistudio', label: 'AI Studio Apps' },
+                { id: 'web', label: 'Web Portals' },
+                { id: 'systems', label: 'Systems Tools' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono whitespace-nowrap transition-colors cursor-pointer ${
+                  filter === tab.id
+                    ? 'bg-emerald-700 dark:bg-emerald-600 text-white font-bold'
+                    : 'text-ink-muted hover:text-ink hover:bg-surface-hover/60'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <p className="text-xs font-sans text-slate-300 leading-relaxed max-w-3xl">
-          A showcase of live web applications, AI Studio deployments, interactive systems tools, and enterprise portals engineered by Nathaniel Mina and Pure Computers. Click any project to open or launch an embedded preview.
+        <p className="text-xs sm:text-sm font-sans text-ink-body leading-relaxed max-w-3xl">
+          Live web applications, AI Studio deployments, interactive systems tools, and enterprise portals engineered by Nathaniel Mina and Pure Computers. Open any project directly or launch an embedded preview.
         </p>
       </div>
 
@@ -355,17 +336,16 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
         {filteredProjects.map((project) => (
           <div
             key={project.id}
-            className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 shadow-xl flex flex-col justify-between hover:border-emerald-500/60 transition-all group`}
+            className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 flex flex-col justify-between hover:border-edge-strong transition-colors group`}
           >
             <div className="space-y-3">
-              {/* Top Card Bar */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-mono uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+              {/* Top Meta Line */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                <span className="uppercase tracking-wider text-accent-ink font-semibold">
                   {project.categoryLabel}
                 </span>
-
                 {project.badge && (
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-semibold">
+                  <span className="text-[11px] font-mono text-sky-700 dark:text-sky-400 font-semibold">
                     {project.badge}
                   </span>
                 )}
@@ -373,15 +353,15 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
 
               {/* Title & Metrics Callout */}
               <div className="flex items-start justify-between gap-3">
-                <h2 className="text-lg font-mono font-bold text-slate-100 group-hover:text-emerald-400 transition-colors">
+                <h2 className="text-lg font-mono font-bold text-ink group-hover:text-accent-ink transition-colors">
                   {project.title}
                 </h2>
                 {project.metrics && (
-                  <div className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-950 border border-emerald-500/30 text-right">
-                    <div className="text-[9px] font-mono uppercase tracking-wider text-slate-400">
+                  <div className="shrink-0 px-2.5 py-1.5 rounded-lg bg-surface-inset border border-edge text-right">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-ink-subtle">
                       {project.metrics.label}
                     </div>
-                    <div className="text-[11px] font-mono font-bold text-emerald-400">
+                    <div className="text-[11px] font-mono font-bold text-accent-ink tabular-nums">
                       {project.metrics.value}
                     </div>
                   </div>
@@ -389,7 +369,7 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
               </div>
 
               {project.previewImageUrl && (
-                <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+                <div className="rounded-xl overflow-hidden border border-edge bg-surface-inset">
                   <img
                     src={project.previewImageUrl}
                     alt={`${project.title} preview`}
@@ -399,60 +379,53 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                 </div>
               )}
 
-              <p className="text-xs font-sans text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm font-sans text-ink-body leading-relaxed">
                 {project.description}
               </p>
 
               {/* Detailed Specs list */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1.5">
-                <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider font-bold">
+              <div className="p-3.5 rounded-xl bg-surface-inset border border-edge space-y-1.5">
+                <div className="text-[10px] font-mono text-ink-subtle uppercase tracking-wider font-bold">
                   Key Technical Specifications
                 </div>
                 <ul className="space-y-1">
                   {project.detailedSpecs.map((spec, sIdx) => (
-                    <li key={sIdx} className="text-[11px] font-sans text-slate-300 flex items-start gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-emerald-400 shrink-0 mt-0.5" />
+                    <li key={sIdx} className="text-[11px] sm:text-xs font-sans text-ink-body flex items-start gap-1.5">
+                      <ChevronRight className="w-3.5 h-3.5 text-accent-ink shrink-0 mt-0.5" />
                       <span>{spec}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {/* Technologies list */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {project.technologies.map((tech) => (
-                  <span
-                    key={tech}
-                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300"
-                  >
-                    #{tech}
-                  </span>
-                ))}
+              {/* Technologies inline list */}
+              <div className="text-[11px] font-mono text-ink-muted pt-0.5">
+                {project.technologies.join(' · ')}
               </div>
             </div>
 
             {/* Actions Bar */}
-            <div className="border-t border-slate-800/80 pt-4 flex items-center justify-between gap-2">
+            <div className="border-t border-edge pt-4 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => handleCopyLink(project.url, project.id)}
-                className="flex items-center gap-1.5 text-xs font-mono text-slate-400 hover:text-slate-200 transition-colors"
+                className="flex items-center gap-1.5 text-xs font-mono text-ink-muted hover:text-ink transition-colors cursor-pointer"
                 title="Copy Direct Link"
               >
                 {copiedId === project.id ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-400">Copied Link!</span>
+                    <Check className="w-3.5 h-3.5 text-accent-ink" />
+                    <span className="text-accent-ink">Copied!</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
+                    <Copy className="w-3.5 h-3.5" />
                     <span>Copy Link</span>
                   </>
                 )}
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {(project.category === 'aistudio' ||
                   project.url.endsWith('.html') ||
                   project.id === 'vitalstats-clinical-portal' ||
@@ -463,10 +436,10 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                       setIframeLoaded(false);
                       setActiveIframeApp(project);
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-surface-inset hover:bg-surface-hover border border-edge text-accent-ink text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Monitor className="w-3.5 h-3.5" />
-                    <span>Embed Preview</span>
+                    <span>Preview</span>
                   </button>
                 )}
 
@@ -475,10 +448,10 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                     href={project.repoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-surface-inset hover:bg-surface-hover text-ink border border-edge text-xs font-mono font-bold flex items-center gap-1.5 transition-colors"
                     title="View Source Repository on GitHub"
                   >
-                    <Github className="w-3.5 h-3.5 text-slate-400" />
+                    <Github className="w-3.5 h-3.5 text-ink-muted" />
                     <span>Repo</span>
                   </a>
                 )}
@@ -487,16 +460,16 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                   href={project.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 shadow-md transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors"
                 >
                   {project.url.includes('github.com') ? (
                     <>
                       <Github className="w-3.5 h-3.5" />
-                      <span>View on GitHub</span>
+                      <span>GitHub</span>
                     </>
                   ) : (
                     <>
-                      <span>{project.url.startsWith('#') ? 'Open Tool' : 'Launch App'}</span>
+                      <span>{project.url.startsWith('#') ? 'Open Tool' : 'Launch'}</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </>
                   )}
@@ -508,42 +481,44 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
       </div>
 
       {/* Live GitHub Activity Widget */}
-      <div className="pt-4">
+      <div className="pt-2">
         <GitHubActivityWidget currentTheme={currentTheme} />
       </div>
 
       {/* GitHub Contributions Heatmap */}
-      <div className="pt-2">
+      <div>
         <GithubContributionsHeatmap currentTheme={currentTheme} />
       </div>
 
       {/* Embedded App Preview Modal */}
       {activeIframeApp && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-5xl h-[85vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-5xl h-[85vh] bg-surface border border-edge-strong rounded-2xl shadow-2xl flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
-                <h3 className="text-sm font-mono font-bold text-slate-100">
+            <div className="px-4 py-3 bg-surface-inset border-b border-edge flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Monitor className="w-4 h-4 text-accent-ink shrink-0" />
+                <h3 className="text-sm font-mono font-bold text-ink truncate">
                   {activeIframeApp.title}
                 </h3>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <a
                   href={activeIframeApp.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-edge text-ink text-xs font-mono flex items-center gap-1 transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Open in New Tab</span>
                 </a>
 
                 <button
+                  type="button"
                   onClick={() => setActiveIframeApp(null)}
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
+                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-edge text-ink cursor-pointer transition-colors"
+                  aria-label="Close preview"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -551,8 +526,8 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
             </div>
 
             {/* Modal Body / Iframe Container */}
-            <div className="flex-1 bg-slate-950 relative flex flex-col">
-              <div className="px-4 py-2 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+            <div className="flex-1 bg-canvas relative flex flex-col">
+              <div className="px-4 py-2 bg-surface border-b border-edge flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-ink-muted">
                 <span>
                   {iframeLoaded
                     ? 'Embedded live preview active. Some third-party sites restrict interactive frames.'
@@ -562,7 +537,7 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                   href={activeIframeApp.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1"
+                  className="text-accent-ink hover:underline font-bold flex items-center gap-1"
                 >
                   <span>Open in New Tab</span>
                   <ExternalLink className="w-3 h-3" />
@@ -572,7 +547,7 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                 src={activeIframeApp.url}
                 title={activeIframeApp.title}
                 onLoad={() => setIframeLoaded(true)}
-                className="w-full flex-1 border-none bg-slate-950"
+                className="w-full flex-1 border-none bg-surface"
                 allow="camera; microphone; geolocation; clipboard-write"
               />
             </div>

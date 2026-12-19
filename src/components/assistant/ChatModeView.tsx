@@ -132,22 +132,22 @@ export const ChatModeView: React.FC = () => {
   return (
     <div className="flex flex-col h-[520px] max-h-[80vh]">
       {/* Top Direct Contact Bar */}
-      <div className="p-2.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-300">
-        <span className="flex items-center gap-1.5 text-emerald-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+      <div className="p-2.5 bg-surface-inset border-b border-edge flex items-center justify-between text-[11px] font-mono text-ink-body">
+        <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           <span>24/7 Work Line: 585-484-1764</span>
         </span>
         <div className="flex items-center gap-2">
           <a
             href="tel:5854841764"
-            className="text-xs text-slate-300 hover:text-emerald-400 underline font-semibold"
+            className="text-xs text-ink-body hover:text-emerald-700 dark:hover:text-emerald-400 underline font-semibold"
           >
             Call
           </a>
           <span>·</span>
           <a
             href="sms:5854841764"
-            className="text-xs text-slate-300 hover:text-sky-400 underline font-semibold"
+            className="text-xs text-ink-body hover:text-sky-700 dark:hover:text-sky-400 underline font-semibold"
           >
             Text
           </a>
@@ -162,7 +162,7 @@ export const ChatModeView: React.FC = () => {
             className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             {msg.role === 'assistant' && (
-              <div className="w-7 h-7 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300 shrink-0 mt-0.5">
+              <div className="w-7 h-7 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-800 dark:text-purple-300 shrink-0 mt-0.5">
                 <Bot className="w-4 h-4" />
               </div>
             )}
@@ -171,7 +171,7 @@ export const ChatModeView: React.FC = () => {
               className={`max-w-[85%] rounded-2xl p-3.5 space-y-2 text-xs leading-relaxed ${
                 msg.role === 'user'
                   ? 'bg-emerald-600 text-white font-sans rounded-br-sm shadow-md'
-                  : 'bg-slate-900 border border-slate-800 text-slate-200 font-sans rounded-bl-sm shadow-md'
+                  : 'bg-surface border border-edge text-ink-body font-sans rounded-bl-sm shadow-md'
               }`}
             >
               {/* Formatted body text */}
@@ -194,7 +194,7 @@ export const ChatModeView: React.FC = () => {
               {/* Timestamp */}
               <div
                 className={`text-[10px] font-mono text-right ${
-                  msg.role === 'user' ? 'text-emerald-200' : 'text-slate-500'
+                  msg.role === 'user' ? 'text-emerald-900 dark:text-emerald-200' : 'text-ink-subtle'
                 }`}
               >
                 {msg.timestamp}
@@ -202,14 +202,14 @@ export const ChatModeView: React.FC = () => {
 
               {/* Escalation buttons if flagged */}
               {msg.escalation && (
-                <div className="pt-2 border-t border-slate-800/80">
+                <div className="pt-2 border-t border-edge">
                   <EscalationBanner compact={true} />
                 </div>
               )}
             </div>
 
             {msg.role === 'user' && (
-              <div className="w-7 h-7 rounded-xl bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0 mt-0.5">
+              <div className="w-7 h-7 rounded-xl bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-emerald-800 dark:text-emerald-300 shrink-0 mt-0.5">
                 <User className="w-4 h-4" />
               </div>
             )}
@@ -218,11 +218,11 @@ export const ChatModeView: React.FC = () => {
 
         {isLoading && (
           <div className="flex gap-3 justify-start">
-            <div className="w-7 h-7 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300 shrink-0">
+            <div className="w-7 h-7 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-800 dark:text-purple-300 shrink-0">
               <Bot className="w-4 h-4 animate-spin" />
             </div>
-            <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs font-mono text-slate-400 flex items-center gap-2">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-400" />
+            <div className="p-3 rounded-2xl bg-surface border border-edge text-xs font-mono text-ink-muted flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-700 dark:text-purple-400" />
               <span>Nate AI is thinking...</span>
             </div>
           </div>
@@ -232,13 +232,13 @@ export const ChatModeView: React.FC = () => {
       </div>
 
       {/* Suggestion Chips */}
-      <div className="px-3 py-2 bg-slate-950/60 border-t border-slate-800/80 overflow-x-auto flex items-center gap-2 no-scrollbar">
+      <div className="px-3 py-2 bg-surface-inset border-t border-edge overflow-x-auto flex items-center gap-2 no-scrollbar">
         {SUGGESTIONS.map((suggestion, sIdx) => (
           <button
             key={sIdx}
             type="button"
             onClick={() => handleSend(suggestion)}
-            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-mono text-slate-300 hover:text-emerald-300 shrink-0 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-hover border border-edge text-[11px] font-mono text-ink-body hover:text-emerald-800 dark:hover:text-emerald-300 shrink-0 transition-colors cursor-pointer"
           >
             {suggestion}
           </button>
@@ -246,7 +246,7 @@ export const ChatModeView: React.FC = () => {
       </div>
 
       {/* Input bar */}
-      <div className="p-3 bg-slate-950 border-t border-slate-800">
+      <div className="p-3 bg-surface-inset border-t border-edge">
         <div className="flex items-center gap-2">
           <input
             type="text"
@@ -254,7 +254,7 @@ export const ChatModeView: React.FC = () => {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Ask about tech support, PC sales, 15-min consult, or Nate..."
-            className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-slate-100 placeholder-slate-500 focus:border-emerald-500 outline-none transition-colors"
+            className="flex-1 px-3.5 py-2.5 rounded-xl bg-surface border border-edge text-xs font-mono text-ink placeholder-slate-500 focus:border-emerald-500 outline-none transition-colors"
           />
           <button
             type="button"

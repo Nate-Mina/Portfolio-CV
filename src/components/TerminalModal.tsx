@@ -24,19 +24,19 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
     {
       command: 'jekyll build --trace',
       output: (
-        <div className="text-emerald-400 space-y-1 font-mono text-xs">
+        <div className="text-emerald-700 dark:text-emerald-400 space-y-1 font-mono text-xs">
           <div>Configuration file: /workspace/_config.yml</div>
           <div>Source: /workspace</div>
           <div>Destination: /workspace/_site</div>
           <div>Incremental build: disabled</div>
           <div>Generating...</div>
-          <div className="text-slate-300">
+          <div className="text-ink-body">
             Reading markdown: index.md, resume.md, links.md, case-studies.md...
           </div>
-          <div className="text-emerald-300 font-semibold">
+          <div className="text-emerald-800 dark:text-emerald-300 font-semibold">
             &gt; Build completed successfully in 0.42s. Theme applied: [{activeThemeName}]
           </div>
-          <div className="text-slate-400">Type &apos;help&apos; for available Jekyll CLI commands.</div>
+          <div className="text-ink-muted">Type &apos;help&apos; for available Jekyll CLI commands.</div>
         </div>
       ),
     },
@@ -61,17 +61,17 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
     switch (cmd) {
       case 'help':
         outputNode = (
-          <div className="space-y-1 text-slate-300 text-xs font-mono">
-            <div className="text-amber-400 font-semibold">Available Jekyll & Systems CLI Commands:</div>
+          <div className="space-y-1 text-ink-body text-xs font-mono">
+            <div className="text-amber-700 dark:text-amber-400 font-semibold">Available Jekyll & Systems CLI Commands:</div>
             <div><span className="text-yellow-400 font-bold">gorilla</span> - Launch MS-DOS QBasic Gorillas (1991 Banana Thrower game)</div>
-            <div><span className="text-emerald-400">jekyll build</span> - Simulate Jekyll static site build process</div>
-            <div><span className="text-emerald-400">export cv</span> - Export & download official CV in PDF format</div>
-            <div><span className="text-emerald-400">cat resume.md</span> - Output Nathaniel Mina&apos;s raw CV/Resume</div>
-            <div><span className="text-emerald-400">cat _config.yml</span> - Inspect Jekyll theme & site metadata</div>
-            <div><span className="text-emerald-400">links</span> - List all bio links and social endpoints</div>
-            <div><span className="text-emerald-400">sysinfo</span> - Output workstation & system architecture spec</div>
-            <div><span className="text-emerald-400">efficiency</span> - Print system efficiency equation</div>
-            <div><span className="text-emerald-400">clear</span> - Clear terminal window</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">jekyll build</span> - Simulate Jekyll static site build process</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">export cv</span> - Export & download official CV in PDF format</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">cat resume.md</span> - Output Nathaniel Mina&apos;s raw CV/Resume</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">cat _config.yml</span> - Inspect Jekyll theme & site metadata</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">links</span> - List all bio links and social endpoints</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">sysinfo</span> - Output workstation & system architecture spec</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">efficiency</span> - Print system efficiency equation</div>
+            <div><span className="text-emerald-700 dark:text-emerald-400">clear</span> - Clear terminal window</div>
           </div>
         );
         break;
@@ -90,8 +90,8 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
         outputNode = (
           <div className="text-yellow-400 space-y-1 text-xs font-mono">
             <div className="font-bold">🍌 Launching MS-DOS QBasic GORILLAS.BAS (1991)...</div>
-            <div className="text-slate-300">Loading EGA graphics simulation & physics engine...</div>
-            <div className="text-emerald-400">&gt; Game started! Click &apos;EXIT TO CLI&apos; anytime to return to terminal shell.</div>
+            <div className="text-ink-body">Loading EGA graphics simulation & physics engine...</div>
+            <div className="text-emerald-700 dark:text-emerald-400">&gt; Game started! Click &apos;EXIT TO CLI&apos; anytime to return to terminal shell.</div>
           </div>
         );
         break;
@@ -104,10 +104,10 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
           console.error('Failed to generate PDF from CLI:', err);
         });
         outputNode = (
-          <div className="text-emerald-400 space-y-1 text-xs font-mono">
+          <div className="text-emerald-700 dark:text-emerald-400 space-y-1 text-xs font-mono">
             <div className="font-bold">✔ Generating PDF Document...</div>
-            <div className="text-slate-300">File: Nathaniel_Mina_CV_Resume.pdf</div>
-            <div className="text-slate-400">Triggered direct browser download.</div>
+            <div className="text-ink-body">File: Nathaniel_Mina_CV_Resume.pdf</div>
+            <div className="text-ink-muted">Triggered direct browser download.</div>
           </div>
         );
         break;
@@ -115,11 +115,11 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
       case 'jekyll build':
       case 'jekyll serve':
         outputNode = (
-          <div className="text-emerald-400 space-y-1 text-xs font-mono">
+          <div className="text-emerald-700 dark:text-emerald-400 space-y-1 text-xs font-mono">
             <div>Building site with Jekyll theme [{activeThemeName}]...</div>
             <div>Liquid templates parsed. GitHub Pages deployment target: gh-pages</div>
-            <div className="text-sky-300">Server address: http://localhost:4000/</div>
-            <div className="text-slate-400">Server running... press CTRL-C to stop.</div>
+            <div className="text-sky-800 dark:text-sky-300">Server address: http://localhost:4000/</div>
+            <div className="text-ink-muted">Server running... press CTRL-C to stop.</div>
           </div>
         );
         break;
@@ -127,19 +127,19 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
       case 'cat resume.md':
       case 'resume':
         outputNode = (
-          <div className="space-y-2 text-slate-300 text-xs font-mono bg-slate-950 p-3 rounded border border-slate-800">
-            <div className="text-emerald-400 font-bold"># {profileData.name}</div>
-            <div className="text-slate-400">{profileData.title} | {profileData.location}</div>
-            <div className="text-amber-300">Website: {profileData.website} | Email: {profileData.emails[0]}</div>
-            <div className="border-t border-slate-800 pt-2 text-slate-300">{profileData.missionStatement}</div>
-            <div className="text-sky-400">Formula: {profileData.efficiencyFormulaLatex}</div>
+          <div className="space-y-2 text-ink-body text-xs font-mono bg-surface-inset p-3 rounded border border-edge">
+            <div className="text-emerald-700 dark:text-emerald-400 font-bold"># {profileData.name}</div>
+            <div className="text-ink-muted">{profileData.title} | {profileData.location}</div>
+            <div className="text-amber-800 dark:text-amber-300">Website: {profileData.website} | Email: {profileData.emails[0]}</div>
+            <div className="border-t border-edge pt-2 text-ink-body">{profileData.missionStatement}</div>
+            <div className="text-sky-700 dark:text-sky-400">Formula: {profileData.efficiencyFormulaLatex}</div>
           </div>
         );
         break;
 
       case 'cat _config.yml':
         outputNode = (
-          <div className="text-amber-300 text-xs font-mono whitespace-pre bg-slate-950 p-3 rounded border border-slate-800">
+          <div className="text-amber-800 dark:text-amber-300 text-xs font-mono whitespace-pre bg-surface-inset p-3 rounded border border-edge">
 {`title: ${profileData.name} - Pure Computers
 description: ${profileData.bioSummary}
 theme: jekyll-theme-${activeThemeName.toLowerCase().replace(/\s+/g, '-')}
@@ -160,11 +160,11 @@ plugins:
       case 'links':
         outputNode = (
           <div className="space-y-1 text-xs font-mono">
-            <div className="text-sky-400 font-bold mb-1">=== Pure Computers Link Tree ===</div>
+            <div className="text-sky-700 dark:text-sky-400 font-bold mb-1">=== Pure Computers Link Tree ===</div>
             {profileData.links.map((link) => (
-              <div key={link.id} className="flex justify-between items-center text-slate-300">
-                <span className="text-emerald-400">{link.title}:</span>
-                <a href={link.url} target="_blank" rel="noreferrer" className="text-slate-400 underline hover:text-white">
+              <div key={link.id} className="flex justify-between items-center text-ink-body">
+                <span className="text-emerald-700 dark:text-emerald-400">{link.title}:</span>
+                <a href={link.url} target="_blank" rel="noreferrer" className="text-ink-muted underline hover:text-white">
                   {link.displayUrl}
                 </a>
               </div>
@@ -175,8 +175,8 @@ plugins:
 
       case 'sysinfo':
         outputNode = (
-          <div className="text-slate-300 space-y-1 text-xs font-mono bg-slate-950 p-3 rounded border border-slate-800">
-            <div className="text-emerald-400 font-bold">WORKSTATION & LAB SPECIFICATION</div>
+          <div className="text-ink-body space-y-1 text-xs font-mono bg-surface-inset p-3 rounded border border-edge">
+            <div className="text-emerald-700 dark:text-emerald-400 font-bold">WORKSTATION & LAB SPECIFICATION</div>
             <div>[CPU]: Dual AMD EPYC / High-Clock Intel Xeon Scalable</div>
             <div>[GPU]: Multi-GPU Custom Liquid Cooled Node (Compute / LLM Inference)</div>
             <div>[OS]: Linux Kernel / Hardened Custom Workstation Runtime</div>
@@ -188,12 +188,12 @@ plugins:
 
       case 'efficiency':
         outputNode = (
-          <div className="text-amber-300 text-xs font-mono bg-slate-950 p-3 rounded border border-slate-800">
+          <div className="text-amber-800 dark:text-amber-300 text-xs font-mono bg-surface-inset p-3 rounded border border-edge">
             <div>Systemic Efficiency Formula:</div>
-            <div className="text-emerald-400 font-bold my-1">
+            <div className="text-emerald-700 dark:text-emerald-400 font-bold my-1">
               &eta; = Value-Generated Throughput / (Energy + Time Capital Expended)
             </div>
-            <div className="text-slate-400">Target: Eliminate friction, minimize human error, maximize throughput.</div>
+            <div className="text-ink-muted">Target: Eliminate friction, minimize human error, maximize throughput.</div>
           </div>
         );
         break;
@@ -220,16 +220,16 @@ plugins:
       <div
         className={`relative w-full ${
           isExpanded || isGorillaGameActive ? 'max-w-5xl h-[88vh]' : 'max-w-2xl h-[550px]'
-        } rounded-xl border border-slate-700 bg-slate-950 shadow-2xl flex flex-col overflow-hidden transition-all duration-200`}
+        } rounded-xl border border-edge-strong bg-surface-inset shadow-2xl flex flex-col overflow-hidden transition-all duration-200`}
       >
         {/* Terminal Window Header */}
-        <div className="flex items-center justify-between bg-slate-900 px-4 py-2.5 border-b border-slate-800">
+        <div className="flex items-center justify-between bg-surface px-4 py-2.5 border-b border-edge">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-full bg-rose-500/80 cursor-pointer" onClick={onClose} />
             <div className="w-3 h-3 rounded-full bg-amber-500/80" />
             <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
-            <span className="ml-2 text-xs font-mono text-slate-400 flex items-center gap-1.5">
-              <TerminalIcon className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="ml-2 text-xs font-mono text-ink-muted flex items-center gap-1.5">
+              <TerminalIcon className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               nate@purecomp-gh-pages: ~/site
             </span>
           </div>
@@ -244,8 +244,8 @@ plugins:
               }}
               className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 transition-colors border ${
                 isGorillaGameActive
-                  ? 'bg-amber-950/80 hover:bg-amber-900 text-amber-300 border-amber-600'
-                  : 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border-emerald-600/70'
+                  ? 'bg-amber-950/80 hover:bg-amber-900 text-amber-800 dark:text-amber-300 border-amber-600'
+                  : 'bg-accent-soft hover:bg-emerald-900 text-emerald-800 dark:text-emerald-300 border-emerald-600/70'
               }`}
               title="Play MS-DOS QBasic Gorillas Banana Thrower"
             >
@@ -256,13 +256,13 @@ plugins:
 
             <button
               onClick={() => setIsExpanded(!isExpanded)}
-              className="p-1 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+              className="p-1 rounded text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
             >
               {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={onClose}
-              className="p-1 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+              className="p-1 rounded text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -271,11 +271,11 @@ plugins:
 
         {/* Terminal Body: Either DOS Gorillas Game or Shell Output */}
         {isGorillaGameActive ? (
-          <div className="flex-1 p-2 sm:p-4 overflow-y-auto bg-slate-950 flex flex-col items-center justify-start">
+          <div className="flex-1 p-2 sm:p-4 overflow-y-auto bg-surface-inset flex flex-col items-center justify-start">
             <div className="w-full max-w-4xl">
               <Suspense
                 fallback={
-                  <div className="py-20 text-center text-xs font-mono text-emerald-400">
+                  <div className="py-20 text-center text-xs font-mono text-emerald-700 dark:text-emerald-400">
                     Loading MS-DOS QBasic Gorillas...
                   </div>
                 }
@@ -288,9 +288,9 @@ plugins:
                       {
                         command: 'exit',
                         output: (
-                          <div className="text-amber-400 space-y-0.5 text-xs font-mono">
+                          <div className="text-amber-700 dark:text-amber-400 space-y-0.5 text-xs font-mono">
                             <div>[MS-DOS GORILLAS] Game session ended.</div>
-                            <div className="text-slate-400">Returned to nate@purecomp-gh-pages: ~/site</div>
+                            <div className="text-ink-muted">Returned to nate@purecomp-gh-pages: ~/site</div>
                           </div>
                         ),
                       },
@@ -306,9 +306,9 @@ plugins:
             <div className="flex-1 p-4 overflow-y-auto font-mono text-xs space-y-4">
               {logs.map((log, idx) => (
                 <div key={idx} className="space-y-1">
-                  <div className="flex items-center gap-2 text-slate-400">
-                    <span className="text-emerald-400 font-bold">$</span>
-                    <span className="text-slate-100 font-semibold">{log.command}</span>
+                  <div className="flex items-center gap-2 text-ink-muted">
+                    <span className="text-emerald-700 dark:text-emerald-400 font-bold">$</span>
+                    <span className="text-ink font-semibold">{log.command}</span>
                   </div>
                   <div className="pl-4">{log.output}</div>
                 </div>
@@ -317,14 +317,14 @@ plugins:
             </div>
 
             {/* Terminal Input Bar */}
-            <form onSubmit={handleCommand} className="flex items-center gap-2 p-3 bg-slate-900 border-t border-slate-800">
-              <span className="text-emerald-400 font-bold text-xs font-mono">$</span>
+            <form onSubmit={handleCommand} className="flex items-center gap-2 p-3 bg-surface border-t border-edge">
+              <span className="text-emerald-700 dark:text-emerald-400 font-bold text-xs font-mono">$</span>
               <input
                 type="text"
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}
                 placeholder="Type 'gorilla' (play banana game), 'help', 'export cv'..."
-                className="flex-1 bg-transparent border-none text-xs font-mono text-slate-100 focus:outline-none placeholder:text-slate-600"
+                className="flex-1 bg-transparent border-none text-xs font-mono text-ink focus:outline-none placeholder:text-slate-600"
                 autoFocus
               />
               <button

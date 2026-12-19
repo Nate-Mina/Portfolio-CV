@@ -345,6 +345,7 @@ service cloud.firestore {
           'googleTaskId',
           'webhookDispatched',
           'read',
+          'leadStatus',
           'createdByUid',
           'createdAt',
           'updatedAt'
@@ -364,6 +365,7 @@ service cloud.firestore {
         && isOptionalString(data, 'googleTaskId', 128)
         && data.webhookDispatched is bool
         && data.read is bool
+        && (!('leadStatus' in data) || data.leadStatus in ['New', 'Contacted', 'Scheduled', 'Closed'])
         && isValidId(data.createdByUid)
         && (
           data.createdByUid == 'guest'
@@ -542,12 +544,34 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'read',
+          'leadStatus',
           'taskSynced',
           'googleTaskId',
           'webhookDispatched',
           'updatedAt'
         ]);
       allow delete: if isValidId(notificationId) && isSiteOwner();
+    }
+
+    // Collection: /siteMetrics/visitors
+    // Public aggregate visit counter: get-only (no list), create starts at 1, updates strictly +1 atomically
+    match /siteMetrics/{metricId} {
+      allow get: if metricId == 'visitors';
+      allow list: if false;
+      allow create: if metricId == 'visitors'
+        && incoming().keys().hasAll(['count', 'updatedAt'])
+        && incoming().keys().hasOnly(['count', 'updatedAt'])
+        && incoming().count is int
+        && incoming().count == 1
+        && incoming().updatedAt == request.time;
+      allow update: if metricId == 'visitors'
+        && incoming().keys().hasAll(['count', 'updatedAt'])
+        && incoming().keys().hasOnly(['count', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
+        && incoming().count is int
+        && incoming().count == existing().count + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

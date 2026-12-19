@@ -97,19 +97,19 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-4 md:p-6 overflow-hidden animate-fadeIn">
       {/* Top Bar Controls */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3 gap-3">
+      <div className="flex items-center justify-between border-b border-edge pb-3 gap-3">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
             <ImageIcon className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm md:text-base font-mono font-bold text-slate-100 flex items-center gap-2">
+            <h3 className="text-sm md:text-base font-mono font-bold text-ink flex items-center gap-2">
               <span>Nate Mina &mdash; Profile Gallery</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-mono">
                 {currentIndex + 1} / {photos.length}
               </span>
             </h3>
-            <p className="text-xs font-sans text-slate-400 hidden sm:block">
+            <p className="text-xs font-sans text-ink-muted hidden sm:block">
               Interactive Photo Carousel &bull; Use Left/Right Arrow Keys or Thumbnails
             </p>
           </div>
@@ -123,7 +123,7 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-mono font-medium flex items-center gap-1.5 transition-all border ${
               isPlaying
                 ? 'bg-emerald-600 text-white border-emerald-500 shadow-md'
-                : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+                : 'bg-surface text-ink-body border-edge hover:bg-surface-hover'
             }`}
           >
             {isPlaying ? (
@@ -133,7 +133,7 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
               </>
             ) : (
               <>
-                <Play className="w-3.5 h-3.5 text-emerald-400" />
+                <Play className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Auto Play</span>
               </>
             )}
@@ -143,17 +143,17 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-2 rounded-xl bg-surface border border-edge text-ink-body hover:text-white hover:bg-surface-hover transition-colors"
             title="Copy Image Link"
           >
-            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
           </button>
 
           {/* Close modal */}
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+            className="p-2 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body transition-colors"
             title="Close Gallery (Esc)"
           >
             <X className="w-5 h-5" />
@@ -167,7 +167,7 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
         <button
           type="button"
           onClick={handlePrev}
-          className="absolute left-2 md:left-6 z-10 p-3 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-500 shadow-2xl transition-all backdrop-blur-sm"
+          className="absolute left-2 md:left-6 z-10 p-3 rounded-full bg-surface-elevated border border-edge-strong text-ink-body hover:bg-emerald-600 hover:text-white hover:border-emerald-500 shadow-2xl transition-all backdrop-blur-sm"
           title="Previous Photo"
         >
           <ChevronLeft className="w-6 h-6" />
@@ -181,21 +181,21 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
             alt={currentPhoto.title}
             data-filename={currentPhoto.filename}
             referrerPolicy="no-referrer"
-            className="max-w-full max-h-[58vh] md:max-h-[62vh] object-contain rounded-2xl shadow-2xl border border-slate-800 transition-all duration-300 transform scale-100"
+            className="max-w-full max-h-[58vh] md:max-h-[62vh] object-contain rounded-2xl shadow-2xl border border-edge transition-all duration-300 transform scale-100"
             onError={(e) => handleImageError(e, currentPhoto.filename || 'MAIN.jpg')}
           />
 
           {/* Caption Box */}
-          <div className="mt-3 max-w-2xl text-center space-y-1 bg-slate-900/80 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-slate-800">
+          <div className="mt-3 max-w-2xl text-center space-y-1 bg-surface-elevated backdrop-blur-md px-4 py-2.5 rounded-2xl border border-edge">
             <div className="flex items-center justify-center gap-2">
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 font-bold">
                 {currentPhoto.category}
               </span>
-              <h4 className="text-sm font-mono font-bold text-slate-100">
+              <h4 className="text-sm font-mono font-bold text-ink">
                 {currentPhoto.title}
               </h4>
             </div>
-            <p className="text-xs font-sans text-slate-300 leading-relaxed">
+            <p className="text-xs font-sans text-ink-body leading-relaxed">
               {currentPhoto.description}
             </p>
           </div>
@@ -205,7 +205,7 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
         <button
           type="button"
           onClick={handleNext}
-          className="absolute right-2 md:right-6 z-10 p-3 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-500 shadow-2xl transition-all backdrop-blur-sm"
+          className="absolute right-2 md:right-6 z-10 p-3 rounded-full bg-surface-elevated border border-edge-strong text-ink-body hover:bg-emerald-600 hover:text-white hover:border-emerald-500 shadow-2xl transition-all backdrop-blur-sm"
           title="Next Photo"
         >
           <ChevronRight className="w-6 h-6" />
@@ -213,7 +213,7 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
       </div>
 
       {/* Bottom Thumbnail Strip */}
-      <div className="border-t border-slate-800 pt-3 flex items-center justify-center gap-2 md:gap-3 overflow-x-auto py-1">
+      <div className="border-t border-edge pt-3 flex items-center justify-center gap-2 md:gap-3 overflow-x-auto py-1">
         {photos.map((photo, index) => {
           const isActive = index === currentIndex;
           return (
@@ -224,7 +224,7 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
               className={`relative shrink-0 rounded-xl overflow-hidden border-2 transition-all ${
                 isActive
                   ? 'border-emerald-500 ring-2 ring-emerald-500/30 scale-105'
-                  : 'border-slate-800 opacity-60 hover:opacity-100 hover:border-slate-600'
+                  : 'border-edge opacity-60 hover:opacity-100 hover:border-edge-strong'
               }`}
             >
               <img

@@ -77,12 +77,12 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-700/80 bg-slate-900 p-6 shadow-2xl space-y-5">
+      <div className="relative w-full max-w-md rounded-2xl border border-edge-strong bg-surface p-6 shadow-2xl space-y-5">
         {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-slate-100 p-1.5 rounded-xl hover:bg-slate-800 transition-colors"
+          className="absolute top-4 right-4 text-ink-muted hover:text-ink p-1.5 rounded-xl hover:bg-surface-hover transition-colors"
           title="Close QR Modal (Esc)"
         >
           <X className="w-5 h-5" />
@@ -90,20 +90,20 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
 
         {/* Modal Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shadow-md">
+          <div className="inline-flex p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 shadow-md">
             <QrCode className="w-6 h-6" />
           </div>
 
           <div>
-            <h3 className="text-lg font-mono font-bold text-slate-100">{activeTitle}</h3>
-            <p className="text-xs font-sans text-slate-400">
+            <h3 className="text-lg font-mono font-bold text-ink">{activeTitle}</h3>
+            <p className="text-xs font-sans text-ink-muted">
               Scan with your mobile camera to open link
             </p>
           </div>
         </div>
 
         {/* Quick Share Presets */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-surface-inset border border-edge font-mono text-[11px]">
           {defaultPresets.map((preset) => {
             const Icon = preset.icon;
             const isSelected = activeUrl === preset.url;
@@ -118,7 +118,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
                 className={`py-1.5 px-2 rounded-lg flex flex-col items-center justify-center gap-1 transition-all ${
                   isSelected
                     ? 'bg-emerald-600 text-white font-bold shadow-md'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/80'
+                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -165,7 +165,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
         </div>
 
         {/* Active URL Display Box */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-400 truncate text-center shadow-inner">
+        <div className="p-3 rounded-xl bg-surface-inset border border-edge text-xs font-mono text-emerald-700 dark:text-emerald-400 truncate text-center shadow-inner">
           {activeUrl}
         </div>
 
@@ -174,9 +174,9 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-medium transition-colors border border-slate-700/80"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body text-xs font-mono font-medium transition-colors border border-edge-strong"
           >
-            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
             <span>{copied ? 'Copied Link!' : 'Copy Link'}</span>
           </button>
 

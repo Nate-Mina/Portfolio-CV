@@ -73,27 +73,27 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
       <div className="absolute -top-24 -left-24 w-72 h-72 bg-sky-500/5 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800/80 pb-4 relative">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-edge pb-4 relative">
         <div className="flex items-start sm:items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 shrink-0">
+          <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-700 dark:text-sky-400 shrink-0">
             <Github className="w-5 h-5" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-mono font-bold text-slate-100">
+              <h2 className="text-base sm:text-lg font-mono font-bold text-ink">
                 GitHub Activity
               </h2>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 font-bold">
                 @Nate-Mina
               </span>
               {data?.fetchedAt && (
-                <span className="text-[10px] font-mono text-slate-400 flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-slate-500" />
+                <span className="text-[10px] font-mono text-ink-muted flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-ink-subtle" />
                   Synced {formatRelativeTime(data.fetchedAt)}
                 </span>
               )}
             </div>
-            <p className="text-xs font-sans text-slate-400 mt-0.5">
+            <p className="text-xs font-sans text-ink-muted mt-0.5">
               Live repository stats, branch metadata, and latest commits for featured open-source projects
             </p>
           </div>
@@ -101,14 +101,14 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
 
         <div className="flex flex-wrap items-center gap-2">
           {/* View Toggle */}
-          <div className="flex items-center rounded-xl bg-slate-950 border border-slate-800 p-1">
+          <div className="flex items-center rounded-xl bg-surface-inset border border-edge p-1">
             <button
               type="button"
               onClick={() => setActiveView('repos')}
               className={`px-3 py-1 rounded-lg text-xs font-mono transition-all ${
                 activeView === 'repos'
                   ? 'bg-emerald-600 text-white font-bold shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Featured Repos
@@ -119,7 +119,7 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
               className={`px-3 py-1 rounded-lg text-xs font-mono transition-all ${
                 activeView === 'commits'
                   ? 'bg-emerald-600 text-white font-bold shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Commit Feed ({data?.recentCommits.length ?? 0})
@@ -130,10 +130,10 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
             type="button"
             onClick={() => loadActivity(true)}
             disabled={refreshing || loading}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-mono flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            className="px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-hover border border-edge-strong text-ink-body text-xs font-mono flex items-center gap-1.5 transition-colors disabled:opacity-50"
             title="Refresh live GitHub stats"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 ${refreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">{refreshing ? 'Syncing...' : 'Refresh'}</span>
           </button>
 
@@ -141,10 +141,10 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
             href={data?.profile.htmlUrl || 'https://github.com/Nate-Mina'}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono flex items-center gap-1.5 transition-colors"
+            className="px-3 py-1.5 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body text-xs font-mono flex items-center gap-1.5 transition-colors"
           >
             <span>GitHub</span>
-            <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+            <ExternalLink className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
           </a>
         </div>
       </div>
@@ -152,35 +152,35 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
       {/* Account Summary Strip */}
       {data && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400">
+          <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-400">
               <FolderGit2 className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Public Repos</div>
-              <div className="text-sm font-mono font-bold text-slate-100">
+              <div className="text-[10px] font-mono text-ink-muted uppercase">Public Repos</div>
+              <div className="text-sm font-mono font-bold text-ink">
                 {data.profile.publicRepos}
               </div>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400">
+          <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
               <Star className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Featured Stars</div>
-              <div className="text-sm font-mono font-bold text-slate-100">{totalFeaturedStars}</div>
+              <div className="text-[10px] font-mono text-ink-muted uppercase">Featured Stars</div>
+              <div className="text-sm font-mono font-bold text-ink">{totalFeaturedStars}</div>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
+          <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
               <GitCommit className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Last Push</div>
-              <div className="text-sm font-mono font-bold text-emerald-400">
+              <div className="text-[10px] font-mono text-ink-muted uppercase">Last Push</div>
+              <div className="text-sm font-mono font-bold text-emerald-700 dark:text-emerald-400">
                 {data.recentCommits[0]?.date
                   ? formatRelativeTime(data.recentCommits[0].date)
                   : 'Active'}
@@ -188,13 +188,13 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400">
+          <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-700 dark:text-purple-400">
               <Users className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Followers</div>
-              <div className="text-sm font-mono font-bold text-slate-100">
+              <div className="text-[10px] font-mono text-ink-muted uppercase">Followers</div>
+              <div className="text-sm font-mono font-bold text-ink">
                 {data.profile.followers}
               </div>
             </div>
@@ -208,12 +208,12 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
           {[0, 1, 2].map((idx) => (
             <div
               key={idx}
-              className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3 animate-pulse"
+              className="p-4 rounded-xl bg-surface-inset border border-edge space-y-3 animate-pulse"
             >
-              <div className="h-4 w-1/2 bg-slate-800 rounded" />
-              <div className="h-3 w-full bg-slate-900 rounded" />
-              <div className="h-3 w-3/4 bg-slate-900 rounded" />
-              <div className="h-14 w-full bg-slate-900 rounded-lg" />
+              <div className="h-4 w-1/2 bg-surface-deep rounded" />
+              <div className="h-3 w-full bg-surface rounded" />
+              <div className="h-3 w-3/4 bg-surface rounded" />
+              <div className="h-14 w-full bg-surface rounded-lg" />
             </div>
           ))}
         </div>
@@ -228,7 +228,7 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
               <div className="text-xs font-mono font-bold text-rose-300">
                 GitHub Activity Sync Interrupted
               </div>
-              <p className="text-xs font-sans text-slate-300 mt-0.5">{error}</p>
+              <p className="text-xs font-sans text-ink-body mt-0.5">{error}</p>
             </div>
           </div>
           <button
@@ -250,7 +250,7 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
               return (
                 <div
                   key={repo.fullName}
-                  className="p-4 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-emerald-500/50 transition-all flex flex-col justify-between gap-4"
+                  className="p-4 rounded-xl bg-surface-inset border border-edge hover:border-emerald-500/50 transition-all flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     {/* Repo Title Row */}
@@ -260,12 +260,12 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
                           href={repo.htmlUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-sm font-mono font-bold text-slate-100 hover:text-emerald-400 transition-colors flex items-center gap-1.5 truncate"
+                          className="text-sm font-mono font-bold text-ink hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors flex items-center gap-1.5 truncate"
                         >
-                          <FolderGit2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <FolderGit2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                           <span className="truncate">{repo.name}</span>
                         </a>
-                        <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1.5 mt-0.5">
+                        <div className="text-[10px] font-mono text-ink-subtle flex items-center gap-1.5 mt-0.5">
                           <GitBranch className="w-3 h-3" />
                           <span>{repo.defaultBranch}</span>
                           <span>•</span>
@@ -273,63 +273,63 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
                         </div>
                       </div>
 
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
                         Featured
                       </span>
                     </div>
 
                     {/* Description */}
-                    <p className="text-xs font-sans text-slate-300 leading-relaxed line-clamp-2">
+                    <p className="text-xs font-sans text-ink-body leading-relaxed line-clamp-2">
                       {repo.description}
                     </p>
 
                     {/* Latest Commit Callout */}
                     {repo.latestCommit ? (
-                      <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800/90 space-y-1.5">
+                      <div className="p-3 rounded-lg bg-surface-elevated border border-edge space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1">
-                            <GitCommit className="w-3 h-3 text-emerald-400" />
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-ink-muted font-bold flex items-center gap-1">
+                            <GitCommit className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                             Latest Commit
                           </span>
                           <a
                             href={repo.latestCommit.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-sky-400 hover:border-sky-400 transition-colors"
+                            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset border border-edge-strong text-sky-700 dark:text-sky-400 hover:border-sky-400 transition-colors"
                             title="Inspect commit on GitHub"
                           >
                             {repo.latestCommit.shortSha}
                           </a>
                         </div>
-                        <p className="text-[11px] font-mono text-slate-200 line-clamp-2 leading-snug">
+                        <p className="text-[11px] font-mono text-ink-body line-clamp-2 leading-snug">
                           {repo.latestCommit.headline}
                         </p>
-                        <div className="text-[10px] font-sans text-slate-400 flex items-center justify-between gap-2 pt-0.5">
+                        <div className="text-[10px] font-sans text-ink-muted flex items-center justify-between gap-2 pt-0.5">
                           <span className="truncate">{repo.latestCommit.authorName}</span>
-                          <span className="shrink-0 font-mono text-slate-500">
+                          <span className="shrink-0 font-mono text-ink-subtle">
                             {formatRelativeTime(repo.latestCommit.date)}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800/60 text-[11px] font-mono text-slate-400">
+                      <div className="p-3 rounded-lg bg-surface-elevated border border-edge text-[11px] font-mono text-ink-muted">
                         Last repository update: {formatRelativeTime(repo.pushedAt)}
                       </div>
                     )}
                   </div>
 
                   {/* Stats & Quick Links Footer */}
-                  <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono">
-                    <div className="flex items-center gap-3 text-slate-300">
+                  <div className="pt-3 border-t border-edge flex items-center justify-between gap-2 text-[11px] font-mono">
+                    <div className="flex items-center gap-3 text-ink-body">
                       <span className="flex items-center gap-1.5" title="Primary Language">
                         <span className={`w-2 h-2 rounded-full ${langDotClass}`} />
                         <span>{repo.language}</span>
                       </span>
-                      <span className="flex items-center gap-1 text-amber-300" title="Stars">
+                      <span className="flex items-center gap-1 text-amber-800 dark:text-amber-300" title="Stars">
                         <Star className="w-3.5 h-3.5" />
                         <span>{repo.stars}</span>
                       </span>
-                      <span className="flex items-center gap-1 text-slate-400" title="Forks">
+                      <span className="flex items-center gap-1 text-ink-muted" title="Forks">
                         <GitFork className="w-3.5 h-3.5" />
                         <span>{repo.forks}</span>
                       </span>
@@ -341,7 +341,7 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
                           href={repo.homepage}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 transition-colors"
+                          className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-edge text-emerald-700 dark:text-emerald-400 transition-colors"
                           title="Open Live Deployment"
                         >
                           <Globe className="w-3.5 h-3.5" />
@@ -351,10 +351,10 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
                         href={repo.htmlUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-lg bg-surface-deep hover:bg-surface-hover text-ink-body transition-colors flex items-center gap-1"
                         title="Open GitHub Repository"
                       >
-                        <Code2 className="w-3 h-3 text-sky-400" />
+                        <Code2 className="w-3 h-3 text-sky-700 dark:text-sky-400" />
                         <span>Code</span>
                       </a>
                     </div>
@@ -367,8 +367,8 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
           {/* Secondary Active Repos Bar */}
           {data.otherActiveRepositories.length > 0 && (
             <div className="pt-2 space-y-2.5">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
-                <GitBranch className="w-3.5 h-3.5 text-sky-400" />
+              <div className="text-[11px] font-mono uppercase tracking-wider text-ink-muted font-bold flex items-center gap-1.5">
+                <GitBranch className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                 <span>Other Recently Active Repositories</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -378,15 +378,15 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
                     href={repo.htmlUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 hover:border-sky-500/50 transition-all flex flex-col justify-between gap-2 group"
+                    className="p-3 rounded-xl bg-surface-inset border border-edge hover:border-sky-500/50 transition-all flex flex-col justify-between gap-2 group"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono font-bold text-slate-200 group-hover:text-sky-400 truncate">
+                      <span className="text-xs font-mono font-bold text-ink-body group-hover:text-sky-700 dark:group-hover:text-sky-400 truncate">
                         {repo.name}
                       </span>
-                      <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-sky-400 shrink-0" />
+                      <ExternalLink className="w-3 h-3 text-ink-subtle group-hover:text-sky-700 dark:group-hover:text-sky-400 shrink-0" />
                     </div>
-                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-ink-muted">
                       <span className="flex items-center gap-1">
                         <span
                           className={`w-2 h-2 rounded-full ${
@@ -409,7 +409,7 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
       {data && activeView === 'commits' && (
         <div className="space-y-2.5">
           {data.recentCommits.length === 0 ? (
-            <div className="p-6 rounded-xl bg-slate-950 border border-slate-800 text-center text-xs font-mono text-slate-400">
+            <div className="p-6 rounded-xl bg-surface-inset border border-edge text-center text-xs font-mono text-ink-muted">
               No recent commits found across featured repositories.
             </div>
           ) : (
@@ -419,33 +419,33 @@ export const GitHubActivityWidget: React.FC<GitHubActivityWidgetProps> = ({ curr
                 href={commit.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-emerald-500/50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                className="p-3.5 rounded-xl bg-surface-inset border border-edge hover:border-emerald-500/50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shrink-0 mt-0.5">
+                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5">
                     <GitCommit className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-bold">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20 font-bold">
                         {commit.repoName}
                       </span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge-strong text-ink-body">
                         {commit.shortSha}
                       </span>
-                      <span className="text-[11px] font-sans text-slate-400">
+                      <span className="text-[11px] font-sans text-ink-muted">
                         by {commit.authorName}
                       </span>
                     </div>
-                    <p className="text-xs font-mono text-slate-100 group-hover:text-emerald-400 transition-colors truncate">
+                    <p className="text-xs font-mono text-ink group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors truncate">
                       {commit.headline}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 shrink-0 pl-11 sm:pl-0">
+                <div className="flex items-center gap-2 text-[11px] font-mono text-ink-muted shrink-0 pl-11 sm:pl-0">
                   <span>{formatRelativeTime(commit.date)}</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400" />
+                  <ExternalLink className="w-3.5 h-3.5 text-ink-subtle group-hover:text-emerald-700 dark:group-hover:text-emerald-400" />
                 </div>
               </a>
             ))

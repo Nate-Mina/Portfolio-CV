@@ -14,12 +14,8 @@ import {
   Activity,
   Award,
   Sparkles,
-  Layers,
   Send,
-  Check,
   Laptop,
-  Server,
-  Droplet,
   ExternalLink,
   Calculator,
   ListTodo,
@@ -29,7 +25,6 @@ import {
   HelpCircle,
   ChevronDown,
   Calendar,
-  Clock,
   Link2,
   Eye,
   Users,
@@ -58,7 +53,7 @@ import { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { useToast } from '../context/ToastContext';
 import { GoogleFormModal, GoogleFormModalSubmission } from './GoogleFormModal';
 import { WorkspaceConfirmModal, GoogleSignInButton } from './WorkspaceConfirmModal';
-import { MeetChatReachCard } from './MeetChatReachCard';
+import { GuidedContactHub } from './GuidedContactHub';
 import { OwnerInboxModal } from './OwnerInboxModal';
 import {
   fetchFormConfig,
@@ -165,14 +160,11 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
   const [workload, setWorkload] = useState<'gaming' | 'ai' | 'cad' | 'office'>('gaming');
   const [cooling, setCooling] = useState<'air' | 'aio' | 'custom_loop'>('aio');
   const [tier, setTier] = useState<'mid' | 'high' | 'ultra'>('high');
-  const [formSent, setFormSent] = useState(false);
-  const [serviceCategory, setServiceCategory] = useState<'build' | 'repair' | 'it' | 'data'>('build');
-  const [contactName, setContactName] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
-  const [remoteOnly, setRemoteOnly] = useState(false);
-  const [preferredDateTime, setPreferredDateTime] = useState('');
-  const [contactMsg, setContactMsg] = useState('');
+  const [quotePrefill, setQuotePrefill] = useState<{
+    details: string;
+    category: 'build' | 'repair' | 'it' | 'data';
+    nonce: number;
+  } | null>(null);
 
   // FAQ state
   const [faqCategory, setFaqCategory] = useState<FaqCategory>('all');
@@ -448,24 +440,6 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
     data: 'Data Recovery',
   };
 
-  const handleSubmitQuote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contactName.trim() || !contactEmail.trim() || !contactPhone.trim()) {
-      showWarning('Required Fields Missing', 'Please fill in your name, email, and phone number.');
-      return;
-    }
-    setPendingIntake({
-      name: contactName.trim(),
-      email: contactEmail.trim(),
-      phone: contactPhone.trim(),
-      remoteOnly,
-      category: serviceCategory,
-      details: contactMsg.trim() || 'Custom quote inquiry',
-      preferredDateTime: preferredDateTime.trim() || undefined,
-      fromModal: false,
-    });
-  };
-
   const handleGoogleFormModalSubmit = (formData: GoogleFormModalSubmission) => {
     const validCat = (['build', 'repair', 'it', 'data'].includes(formData.category)
       ? formData.category
@@ -530,19 +504,6 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         showWarning('Submission Completed with Notices', report.warnings.join(' | '));
       }
 
-      if (!pendingIntake.fromModal) {
-        setFormSent(true);
-        setTimeout(() => {
-          setFormSent(false);
-          setContactName('');
-          setContactEmail('');
-          setContactPhone('');
-          setRemoteOnly(false);
-          setPreferredDateTime('');
-          setContactMsg('');
-        }, 4000);
-      }
-
       setPendingIntake(null);
     } catch (err: any) {
       showError('Submission Failed', err?.message || 'Unable to submit service request.');
@@ -551,36 +512,22 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
     }
   };
 
-  // Quick helper to demo/test Google Form receipt toast
-  const handleDemoToast = () => {
-    showGoogleFormReceived({
-      name: 'Dr. Michael Vance',
-      email: 'm.vance@engineering-lab.com',
-      phone: '(585) 234-8890',
-      remoteOnly: true,
-      category: 'it',
-      details: 'Dual RTX 4090 workstation crash logs under heavy thermal simulation loads. Remote diagnostic session requested.',
-      taskCreated: !!authToken,
-      onViewTasks: () => setShowTasksModal(true),
-    });
-  };
-
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-10">
       {/* Ready-Made Intake & Optional Google Workspace Strip */}
       <div className={`p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-4`}>
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-xs font-mono font-bold text-sky-400 flex items-center gap-2">
+            <div className="text-xs font-mono font-bold text-sky-700 dark:text-sky-400 flex items-center gap-2">
               <ListTodo className="w-3.5 h-3.5" />
               <span>Ready-Made Service Form &bull; Sign-In Strictly Optional</span>
             </div>
-            <h3 className="text-lg font-mono font-bold text-slate-100">
+            <h3 className="text-lg font-mono font-bold text-ink">
               {user
                 ? `Workspace Connected: ${user.displayName || user.email}`
                 : 'Submit Anytime Without Signing In (or Sign In for Extra Sync)'}
             </h3>
-            <p className="text-xs font-sans text-slate-400">
+            <p className="text-xs font-sans text-ink-muted">
               Fill out the service form below directly with no login needed. Signing in with Google adds instant Gmail alerts, Calendar invites, Contacts labeling, and personal Google Tasks.
             </p>
           </div>
@@ -628,16 +575,16 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                 <button
                   type="button"
                   onClick={() => setShowAdvancedFormSettings((v) => !v)}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body border border-edge-strong font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Settings2 className="w-3.5 h-3.5 text-sky-400" />
+                  <Settings2 className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                   <span>Google Form Settings</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+                  className="p-2 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body transition-colors cursor-pointer"
                   title="Sign out"
                 >
                   <LogOut className="w-4 h-4" />
@@ -649,9 +596,9 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
         {/* Collapsible Optional Google Form Linking Controls */}
         {user && showAdvancedFormSettings && (
-          <div className="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-surface-inset border border-edge space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-mono text-slate-300">
+              <span className="text-xs font-mono text-ink-body">
                 Optional: Link an existing Google Form URL or create one in your Drive
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -668,9 +615,9 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                 <button
                   type="button"
                   onClick={() => setShowLinkFormBox((v) => !v)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body border border-edge-strong font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Link2 className="w-3.5 h-3.5 text-purple-400" />
+                  <Link2 className="w-3.5 h-3.5 text-purple-700 dark:text-purple-400" />
                   <span>Paste Form Link</span>
                 </button>
 
@@ -678,7 +625,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   <button
                     type="button"
                     onClick={handleOpenResponses}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-surface-deep hover:bg-surface-hover text-purple-800 dark:text-purple-300 border border-purple-500/30 font-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>View Responses</span>
@@ -694,7 +641,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   value={pasteFormInput}
                   onChange={(e) => setPasteFormInput(e.target.value)}
                   placeholder="Paste existing Google Form URL (https://docs.google.com/forms/d/...) or Form ID"
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:border-purple-500 outline-none"
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-surface border border-edge-strong text-xs font-mono text-ink focus:border-purple-500 outline-none"
                 />
                 <button
                   type="submit"
@@ -710,7 +657,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
       </div>
 
       {(formConfig?.responderUri || defaultReadyFormUrl) && (
-        <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-mono flex flex-wrap items-center justify-between gap-2">
+        <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-xs font-mono flex flex-wrap items-center justify-between gap-2">
           <span>
             Connected Google Form: <strong>{formConfig?.title || 'Pure Computers Ready Service Form'}</strong>
           </span>
@@ -718,7 +665,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             href={formConfig?.responderUri || defaultReadyFormUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline font-bold hover:text-sky-200 flex items-center gap-1"
+            className="underline font-bold hover:text-sky-900 dark:hover:text-sky-200 flex items-center gap-1"
           >
             <span>Open Google Form</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -727,8 +674,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
       )}
 
       {lastExecutionReport && (
-        <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-xs font-mono space-y-2">
-          <div className="flex items-center gap-2 text-emerald-300 font-bold">
+        <div className="p-4 rounded-2xl bg-accent-soft border border-emerald-500/40 text-xs font-mono space-y-2">
+          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold">
             <CheckCircle2 className="w-4 h-4" />
             <span>
               {lastExecutionReport.isGuestSubmission
@@ -737,17 +684,17 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             </span>
           </div>
           <div className="flex flex-wrap gap-2 text-[11px]">
-            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.firestoreDocId ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.firestoreDocId ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-900 dark:text-emerald-200' : 'bg-surface border-edge-strong text-ink-muted'}`}>
               Firebase Record: {lastExecutionReport.firestoreDocId ? 'Saved' : 'Logged'}
             </span>
-            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.webhookDispatched || lastExecutionReport.gmailAlertSent ? 'bg-sky-500/20 border-sky-500/40 text-sky-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.webhookDispatched || lastExecutionReport.gmailAlertSent ? 'bg-sky-500/20 border-sky-500/40 text-sky-900 dark:text-sky-200' : 'bg-surface border-edge-strong text-ink-muted'}`}>
               Owner Alert / Webhook: {lastExecutionReport.gmailAlertSent ? 'Gmail + Webhook Sent' : lastExecutionReport.webhookDispatched ? 'Webhook Alert Sent' : 'Logged for Owner'}
             </span>
-            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.googleTaskCreated ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+            <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.googleTaskCreated ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-900 dark:text-emerald-200' : 'bg-surface border-edge-strong text-ink-muted'}`}>
               Follow-Up Task: {lastExecutionReport.googleTaskCreated ? 'Added to Google Tasks' : 'Queued for Owner Task Sync'}
             </span>
             {!lastExecutionReport.isGuestSubmission && (
-              <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.contactLabeled ? 'bg-amber-500/20 border-amber-500/40 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+              <span className={`px-2.5 py-1 rounded-lg border ${lastExecutionReport.contactLabeled ? 'bg-amber-500/20 border-amber-500/40 text-amber-900 dark:text-amber-200' : 'bg-surface border-edge-strong text-ink-muted'}`}>
                 Contacts (&ldquo;Customers from form&rdquo;): {lastExecutionReport.contactLabeled ? 'Saved' : 'Skipped'}
               </span>
             )}
@@ -756,7 +703,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                 href={lastExecutionReport.calendarEvent.htmlLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-2.5 py-1 rounded-lg border bg-sky-600/20 border-sky-400/40 text-sky-200 hover:text-white inline-flex items-center gap-1"
+                className="px-2.5 py-1 rounded-lg border bg-sky-600/20 border-sky-400/40 text-sky-900 dark:text-sky-200 hover:text-white inline-flex items-center gap-1"
               >
                 <Calendar className="w-3 h-3" />
                 <span>30-Min Calendar Event Created</span>
@@ -770,16 +717,16 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
       {/* Pure Computers User Portal & Consultation Dashboard */}
       {user && (
         <div className={`p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-6`}>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-edge pb-4">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+              <div className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400">
                 <Laptop className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-mono font-bold text-slate-100">
+                <h3 className="text-lg font-mono font-bold text-ink">
                   Pure Computers Client Portal &amp; Dashboard
                 </h3>
-                <p className="text-xs font-mono text-slate-400">
+                <p className="text-xs font-mono text-ink-muted">
                   Welcome back, {user.displayName || user.email} &bull; Manage your service requests and scheduled callbacks.
                 </p>
               </div>
@@ -789,7 +736,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => fetchConsultations(user.uid, false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body text-xs font-mono cursor-pointer"
               >
                 Refresh Tickets
               </button>
@@ -797,38 +744,38 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
           </div>
 
           <div className="space-y-3">
-            <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
+            <h4 className="text-xs font-mono uppercase tracking-wider text-ink-muted font-bold">
               Your Submitted Consultation &amp; Service Tickets ({userConsultations.length})
             </h4>
 
             {loadingConsultations && userConsultations.length === 0 ? (
-              <div className="p-6 text-center text-xs font-mono text-slate-400">Loading your consultation tickets...</div>
+              <div className="p-6 text-center text-xs font-mono text-ink-muted">Loading your consultation tickets...</div>
             ) : userConsultations.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
-                <p className="text-xs font-mono text-slate-400">You have no active consultation tickets submitted under this account yet.</p>
-                <p className="text-[11px] text-slate-500">Submit a quote or service request below to track it here in your dashboard.</p>
+              <div className="p-6 rounded-2xl bg-surface-elevated border border-edge text-center space-y-2">
+                <p className="text-xs font-mono text-ink-muted">You have no active consultation tickets submitted under this account yet.</p>
+                <p className="text-[11px] text-ink-subtle">Submit a quote or service request below to track it here in your dashboard.</p>
               </div>
             ) : (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {userConsultations.map((ticket) => (
-                    <div key={ticket.id} className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2">
+                    <div key={ticket.id} className="p-4 rounded-2xl bg-surface-elevated border border-edge space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-mono uppercase text-emerald-400 font-bold">
+                        <span className="text-xs font-mono uppercase text-emerald-700 dark:text-emerald-400 font-bold">
                           {ticket.serviceCategory}
                         </span>
-                        <span className="text-[11px] font-mono text-sky-300 font-semibold">
+                        <span className="text-[11px] font-mono text-sky-800 dark:text-sky-300 font-semibold">
                           {ticket.status}
                         </span>
                       </div>
-                      <p className="text-xs font-sans text-slate-200 line-clamp-2">{ticket.details}</p>
+                      <p className="text-xs font-sans text-ink-body line-clamp-2">{ticket.details}</p>
                       {ticket.preferredDateTime && (
-                        <div className="text-[11px] font-mono text-sky-300 flex items-center gap-1.5">
+                        <div className="text-[11px] font-mono text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
                           <Calendar className="w-3 h-3" />
                           <span>Callback / Work: {ticket.preferredDateTime}</span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-2 border-t border-slate-800/80">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted pt-2 border-t border-edge">
                         <span>Phone: {ticket.phone}</span>
                         <span>{ticket.remoteOnly ? 'Remote Only' : 'On-Site / In-Shop'}</span>
                       </div>
@@ -841,7 +788,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                     type="button"
                     disabled={loadingConsultations}
                     onClick={() => fetchConsultations(user.uid, true)}
-                    className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-slate-200 cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-surface hover:bg-surface-hover border border-edge text-xs font-mono text-ink-body cursor-pointer"
                   >
                     {loadingConsultations ? 'Loading more tickets...' : 'Load More Tickets'}
                   </button>
@@ -850,21 +797,21 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             )}
 
             {userVoiceSessions.length > 0 && (
-              <div className="pt-4 border-t border-slate-800/80 space-y-2">
-                <h4 className="text-xs font-mono uppercase tracking-wider text-purple-300 font-bold flex items-center gap-1.5">
+              <div className="pt-4 border-t border-edge space-y-2">
+                <h4 className="text-xs font-mono uppercase tracking-wider text-purple-800 dark:text-purple-300 font-bold flex items-center gap-1.5">
                   <Mic className="w-3.5 h-3.5" />
                   <span>Your Saved AI Voice Sessions ({userVoiceSessions.length})</span>
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {userVoiceSessions.map((sess) => (
-                    <div key={sess.id} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-                        <span className="text-purple-300 font-bold">
+                    <div key={sess.id} className="p-3.5 rounded-xl bg-surface-inset border border-edge space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
+                        <span className="text-purple-800 dark:text-purple-300 font-bold">
                           {sess.turnCount} turns &bull; <span className="tabular-nums">{sess.durationSeconds}s</span>
                         </span>
                         <span>{sess.status}</span>
                       </div>
-                      <p className="text-xs font-sans text-slate-200 line-clamp-2">{sess.summary}</p>
+                      <p className="text-xs font-sans text-ink-body line-clamp-2">{sess.summary}</p>
                     </div>
                   ))}
                 </div>
@@ -881,16 +828,16 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-edge pb-6">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-mono">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-mono">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Official Business Showcase &bull; www.PureComp.Net</span>
               </div>
-              <h1 className="text-3xl md:text-5xl font-mono font-bold text-slate-100 tracking-tight">
+              <h1 className="text-3xl md:text-5xl font-mono font-bold text-ink tracking-tight">
                 Pure Computers
               </h1>
-              <p className="text-base text-emerald-400 font-mono font-medium">
+              <p className="text-base text-emerald-700 dark:text-emerald-400 font-mono font-medium">
                 Custom High-Performance PC Builds, Liquid Cooling, Hardware Diagnostics &amp; Managed IT
               </p>
             </div>
@@ -906,55 +853,55 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             </a>
           </div>
 
-          <p className="text-sm font-sans text-slate-300 leading-relaxed max-w-4xl">
-            At <strong className="text-emerald-400 font-mono">Pure Computers</strong>, we combine mechanical engineering precision with deep IT architecture. Whether you need a bespoke liquid-cooled workstation for heavy FEA/CAD rendering, multi-GPU AI compute clusters, high-frame-rate gaming setups, or enterprise IT network support in Rochester and Pittsford, NY — we deliver unmatched performance with zero downtime.
+          <p className="text-sm font-sans text-ink-body leading-relaxed max-w-4xl">
+            At <strong className="text-emerald-700 dark:text-emerald-400 font-mono">Pure Computers</strong>, we combine mechanical engineering precision with deep IT architecture. Whether you need a bespoke liquid-cooled workstation for heavy FEA/CAD rendering, multi-GPU AI compute clusters, high-frame-rate gaming setups, or enterprise IT network support in Rochester and Pittsford, NY — we deliver unmatched performance with zero downtime.
           </p>
 
           {/* Quick Contact Specs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
+            <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                 <Phone className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[10px] font-mono text-slate-500 uppercase">Direct Phone</div>
-                <a href={`tel:${profileData.phone}`} className="text-xs font-mono font-bold text-slate-200 hover:text-emerald-400">
+                <div className="text-[10px] font-mono text-ink-subtle uppercase">Direct Phone</div>
+                <a href={`tel:${profileData.phone}`} className="text-xs font-mono font-bold text-ink-body hover:text-emerald-700 dark:hover:text-emerald-400">
                   {profileData.phone}
                 </a>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400">
+            <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-400">
                 <Mail className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[10px] font-mono text-slate-500 uppercase">Email Support</div>
-                <a href={`mailto:${profileData.emails[1]}`} className="text-xs font-mono font-bold text-slate-200 hover:text-sky-400">
+                <div className="text-[10px] font-mono text-ink-subtle uppercase">Email Support</div>
+                <a href={`mailto:${profileData.emails[1]}`} className="text-xs font-mono font-bold text-ink-body hover:text-sky-700 dark:hover:text-sky-400">
                   {profileData.emails[1]}
                 </a>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400">
+            <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
                 <MapPin className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[10px] font-mono text-slate-500 uppercase">Location</div>
-                <span className="text-xs font-mono font-bold text-slate-200">
+                <div className="text-[10px] font-mono text-ink-subtle uppercase">Location</div>
+                <span className="text-xs font-mono font-bold text-ink-body">
                   {profileData.location}
                 </span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-violet-500/10 text-violet-400">
+            <div className="p-3.5 rounded-xl bg-surface-inset border border-edge flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-400">
                 <Globe className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[10px] font-mono text-slate-500 uppercase">Web Domain</div>
-                <a href="https://www.PureComp.Net" target="_blank" rel="noopener noreferrer" className="text-xs font-mono font-bold text-slate-200 hover:text-violet-400">
+                <div className="text-[10px] font-mono text-ink-subtle uppercase">Web Domain</div>
+                <a href="https://www.PureComp.Net" target="_blank" rel="noopener noreferrer" className="text-xs font-mono font-bold text-ink-body hover:text-violet-700 dark:hover:text-violet-400">
                   PureComp.Net
                 </a>
               </div>
@@ -965,15 +912,15 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
       {/* Core Business Services Matrix */}
       <div className="space-y-6">
-        <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <div className="flex items-center gap-3 border-b border-edge pb-3">
+          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
             <Cpu className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-2xl font-mono font-bold text-slate-100">
+            <h2 className="text-2xl font-mono font-bold text-ink">
               Our Core Services &amp; Solutions
             </h2>
-            <p className="text-xs font-mono text-slate-400">
+            <p className="text-xs font-mono text-ink-muted">
               Precision engineering applied to computer hardware, liquid loops, &amp; business IT
             </p>
           </div>
@@ -982,33 +929,33 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Service 1 */}
           <div className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 shadow-xl hover:border-emerald-500/50 transition-colors`}>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-              <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <div className="flex items-center gap-3 border-b border-edge pb-3">
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                 <Cpu className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-mono font-bold text-slate-100">
+                <h3 className="text-lg font-mono font-bold text-ink">
                   Bespoke Custom PC Builds
                 </h3>
-                <p className="text-xs font-mono text-emerald-400">
+                <p className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
                   Tailored for Gaming, AI/ML, CAD, &amp; Content Creation
                 </p>
               </div>
             </div>
-            <p className="text-xs font-sans text-slate-300 leading-relaxed">
+            <p className="text-xs font-sans text-ink-body leading-relaxed">
               Every workstation is engineered from the silicon up. We handle component binning, custom hardline &amp; softline liquid cooling loops, thermal pad calibration, cable management art, and extensive 48-hour stress testing.
             </p>
-            <ul className="space-y-2 text-xs font-mono text-slate-300">
+            <ul className="space-y-2 text-xs font-mono text-ink-body">
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Multi-GPU AI Deep Learning Rigs</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Bespoke Copper &amp; Acrylic Hardline Loops</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Overclocked Gaming Battlestations</span>
               </li>
             </ul>
@@ -1016,33 +963,33 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
           {/* Service 2 */}
           <div className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 shadow-xl hover:border-emerald-500/50 transition-colors`}>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-              <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+            <div className="flex items-center gap-3 border-b border-edge pb-3">
+              <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20">
                 <Wrench className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-mono font-bold text-slate-100">
+                <h3 className="text-lg font-mono font-bold text-ink">
                   Hardware Diagnostics &amp; Repair
                 </h3>
-                <p className="text-xs font-mono text-sky-400">
+                <p className="text-xs font-mono text-sky-700 dark:text-sky-400">
                   Component-level Troubleshooting &amp; Upgrades
                 </p>
               </div>
             </div>
-            <p className="text-xs font-sans text-slate-300 leading-relaxed">
+            <p className="text-xs font-sans text-ink-body leading-relaxed">
               Advanced oscilloscope and thermal imaging diagnostics to pinpoint motherboard faults, GPU instabilities, power delivery degradation, and storage array failures with absolute accuracy.
             </p>
-            <ul className="space-y-2 text-xs font-mono text-slate-300">
+            <ul className="space-y-2 text-xs font-mono text-ink-body">
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                 <span>PSU &amp; Motherboard Failure Analysis</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                 <span>BIOS Flashing &amp; Stability Tuning</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                 <span>Thermal Repasting &amp; Fan Replacement</span>
               </li>
             </ul>
@@ -1050,33 +997,33 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
           {/* Service 3 */}
           <div className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 shadow-xl hover:border-emerald-500/50 transition-colors`}>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-              <div className="p-2.5 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/20">
+            <div className="flex items-center gap-3 border-b border-edge pb-3">
+              <div className="p-2.5 rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-400 border border-violet-500/20">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-mono font-bold text-slate-100">
+                <h3 className="text-lg font-mono font-bold text-ink">
                   Managed IT &amp; Network Support
                 </h3>
-                <p className="text-xs font-mono text-violet-400">
+                <p className="text-xs font-mono text-violet-700 dark:text-violet-400">
                   Enterprise Security &amp; Infrastructure
                 </p>
               </div>
             </div>
-            <p className="text-xs font-sans text-slate-300 leading-relaxed">
+            <p className="text-xs font-sans text-ink-body leading-relaxed">
               Robust IT management for small businesses and professional offices. Secure firewalls, VLAN segmentation, automated cloud/local backups, and rapid on-site or remote assistance.
             </p>
-            <ul className="space-y-2 text-xs font-mono text-slate-300">
+            <ul className="space-y-2 text-xs font-mono text-ink-body">
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-violet-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
                 <span>Secure VPN &amp; Firewall Deployment</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-violet-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
                 <span>Automated 3-2-1 Backup Solutions</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-violet-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
                 <span>Remote &amp; On-Site Helpdesk Support</span>
               </li>
             </ul>
@@ -1084,33 +1031,33 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
           {/* Service 4 */}
           <div className={`p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-4 shadow-xl hover:border-emerald-500/50 transition-colors`}>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <div className="flex items-center gap-3 border-b border-edge pb-3">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
                 <HardDrive className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-mono font-bold text-slate-100">
+                <h3 className="text-lg font-mono font-bold text-ink">
                   Data Recovery &amp; Storage Arrays
                 </h3>
-                <p className="text-xs font-mono text-amber-400">
+                <p className="text-xs font-mono text-amber-700 dark:text-amber-400">
                   RAID Reconstruction &amp; NVMe Retrieval
                 </p>
               </div>
             </div>
-            <p className="text-xs font-sans text-slate-300 leading-relaxed">
+            <p className="text-xs font-sans text-ink-body leading-relaxed">
               Specialized data recovery from failed mechanical hard drives, corrupted RAID arrays, damaged SSD controllers, and accidental deletion with strict confidentiality.
             </p>
-            <ul className="space-y-2 text-xs font-mono text-slate-300">
+            <ul className="space-y-2 text-xs font-mono text-ink-body">
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                 <span>RAID 0/1/5/10 Array Reconstruction</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                 <span>NVMe / SATA SSD Chip-Level Extraction</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                 <span>Secure Data Migration &amp; Encryption</span>
               </li>
             </ul>
@@ -1120,15 +1067,15 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
       {/* Custom PC Build Configurator & Estimate Calculator */}
       <div className={`p-8 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-6`}>
-        <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
-          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <div className="flex items-center gap-3 border-b border-edge pb-4">
+          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
             <Calculator className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-2xl font-mono font-bold text-slate-100">
+            <h2 className="text-2xl font-mono font-bold text-ink">
               Custom PC Build Configurator &amp; Price Estimator
             </h2>
-            <p className="text-xs font-mono text-slate-400">
+            <p className="text-xs font-mono text-ink-muted">
               Configure your desired workload and hardware tier for an instant estimate
             </p>
           </div>
@@ -1139,7 +1086,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
           <div className="lg:col-span-2 space-y-6">
             {/* Workload */}
             <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-slate-400 font-bold">
+              <label className="text-xs font-mono uppercase text-ink-muted font-bold">
                 1. Select Primary Workload Profile
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1148,8 +1095,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setWorkload('gaming')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     workload === 'gaming'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">Gaming / Esport</div>
@@ -1160,8 +1107,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setWorkload('ai')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     workload === 'ai'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">AI / LLM Compute</div>
@@ -1172,8 +1119,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setWorkload('cad')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     workload === 'cad'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">CAD / FEA Render</div>
@@ -1184,8 +1131,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setWorkload('office')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     workload === 'office'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">Office Workstation</div>
@@ -1195,7 +1142,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
             {/* Cooling */}
             <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-slate-400 font-bold">
+              <label className="text-xs font-mono uppercase text-ink-muted font-bold">
                 2. Select Thermal / Cooling Solution
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1204,8 +1151,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setCooling('air')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     cooling === 'air'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">High-End Air Cooler</div>
@@ -1216,8 +1163,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setCooling('aio')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     cooling === 'aio'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">AIO Liquid Cooler (360mm)</div>
@@ -1228,8 +1175,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setCooling('custom_loop')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     cooling === 'custom_loop'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">Custom Hardline Loop</div>
@@ -1239,7 +1186,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
             {/* Performance Tier */}
             <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-slate-400 font-bold">
+              <label className="text-xs font-mono uppercase text-ink-muted font-bold">
                 3. Select Hardware Tier
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1248,8 +1195,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setTier('mid')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     tier === 'mid'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">Standard</div>
@@ -1260,8 +1207,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setTier('high')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     tier === 'high'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">High Performance</div>
@@ -1272,8 +1219,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                   onClick={() => setTier('ultra')}
                   className={`p-3 rounded-xl border text-center font-mono transition-all ${
                     tier === 'ultra'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                      : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="text-xs font-bold">Extreme / Workstation</div>
@@ -1283,30 +1230,30 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
           </div>
 
           {/* Estimate Display Box */}
-          <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col justify-between space-y-4">
+          <div className="p-6 rounded-2xl bg-surface-inset border border-edge flex flex-col justify-between space-y-4">
             <div className="space-y-3">
-              <div className="text-xs font-mono uppercase text-emerald-400 font-bold tracking-wider">
+              <div className="text-xs font-mono uppercase text-emerald-700 dark:text-emerald-400 font-bold tracking-wider">
                 Estimated Build Budget
               </div>
-              <div className="text-4xl font-mono font-bold text-slate-100">
+              <div className="text-4xl font-mono font-bold text-ink">
                 ~${calculateEstimate().toLocaleString()} USD
               </div>
-              <p className="text-xs font-sans text-slate-400 leading-relaxed">
+              <p className="text-xs font-sans text-ink-muted leading-relaxed">
                 Includes parts selection, mechanical assembly, stress testing, thermal calibration, Windows OS setup, and Pure Computers warranty.
               </p>
 
-              <div className="border-t border-slate-800/80 pt-3 space-y-1.5 text-xs font-mono text-slate-300">
+              <div className="border-t border-edge pt-3 space-y-1.5 text-xs font-mono text-ink-body">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Workload Profile:</span>
-                  <span className="text-slate-100 font-bold uppercase">{workload}</span>
+                  <span className="text-ink-subtle">Workload Profile:</span>
+                  <span className="text-ink font-bold uppercase">{workload}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Thermal Solution:</span>
-                  <span className="text-slate-100 font-bold uppercase">{cooling.replace('_', ' ')}</span>
+                  <span className="text-ink-subtle">Thermal Solution:</span>
+                  <span className="text-ink font-bold uppercase">{cooling.replace('_', ' ')}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Assembly &amp; Testing:</span>
-                  <span className="text-emerald-400 font-bold">Included</span>
+                  <span className="text-ink-subtle">Assembly &amp; Testing:</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">Included</span>
                 </div>
               </div>
             </div>
@@ -1314,10 +1261,11 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             <button
               type="button"
               onClick={() => {
-                setServiceCategory('build');
-                setContactMsg(
-                  `Custom PC Build Quote Request — Workload: ${workload.toUpperCase()}, Cooling: ${cooling.replace('_', ' ').toUpperCase()}, Tier: ${tier.toUpperCase()} (Estimated Budget: ~$${calculateEstimate().toLocaleString()} USD).`
-                );
+                setQuotePrefill({
+                  category: 'build',
+                  details: `Custom PC Build Quote Request — Workload: ${workload.toUpperCase()}, Cooling: ${cooling.replace('_', ' ').toUpperCase()}, Tier: ${tier.toUpperCase()} (Estimated Budget: ~$${calculateEstimate().toLocaleString()} USD).`,
+                  nonce: Date.now(),
+                });
                 document.getElementById('pure-service-request-form')?.scrollIntoView({ behavior: 'smooth' });
               }}
               className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold text-center transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer"
@@ -1334,16 +1282,16 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         id="pure-computers-faq"
         className={`p-8 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-6 shadow-xl`}
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-edge pb-4">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
               <HelpCircle className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-2xl font-mono font-bold text-slate-100">
+              <h2 className="text-2xl font-mono font-bold text-ink">
                 Frequently Asked Questions
               </h2>
-              <p className="text-xs font-mono text-slate-400">
+              <p className="text-xs font-mono text-ink-muted">
                 Answers on custom compute builds, pricing transparency, and IT infrastructure consulting
               </p>
             </div>
@@ -1352,7 +1300,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
           <button
             type="button"
             onClick={handleToggleAllFaqs}
-            className="self-start md:self-auto px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-xs font-mono font-bold text-slate-300 hover:text-emerald-400 transition-colors cursor-pointer"
+            className="self-start md:self-auto px-3.5 py-2 rounded-xl bg-surface-inset hover:bg-surface border border-edge text-xs font-mono font-bold text-ink-body hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer"
           >
             {allVisibleExpanded ? 'Collapse All' : 'Expand All'}
           </button>
@@ -1374,8 +1322,8 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               onClick={() => setFaqCategory(tab.id)}
               className={`px-3.5 py-1.5 rounded-xl border text-xs font-mono transition-all cursor-pointer ${
                 faqCategory === tab.id
-                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold'
+                  : 'bg-surface-inset border-edge text-ink-muted hover:text-ink'
               }`}
             >
               {tab.label}
@@ -1389,18 +1337,18 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
             const isOpen = openFaqIds.includes(faq.id);
             const badgeStyle =
               faq.category === 'builds'
-                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
                 : faq.category === 'pricing'
-                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                : 'bg-sky-500/10 text-sky-400 border-sky-500/20';
+                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20'
+                : 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20';
 
             return (
               <div
                 key={faq.id}
                 className={`rounded-2xl border transition-colors ${
                   isOpen
-                    ? 'bg-slate-950/90 border-emerald-500/40'
-                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                    ? 'bg-surface-inset border-emerald-500/40'
+                    : 'bg-surface-inset border-edge hover:border-edge-strong'
                 }`}
               >
                 <button
@@ -1416,13 +1364,13 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                     >
                       {faq.categoryLabel}
                     </span>
-                    <h3 className="text-sm sm:text-base font-mono font-bold text-slate-100">
+                    <h3 className="text-sm sm:text-base font-mono font-bold text-ink">
                       {faq.question}
                     </h3>
                   </div>
                   <ChevronDown
-                    className={`w-5 h-5 shrink-0 text-slate-400 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-emerald-400' : ''
+                    className={`w-5 h-5 shrink-0 text-ink-muted transition-transform duration-200 ${
+                      isOpen ? 'rotate-180 text-emerald-700 dark:text-emerald-400' : ''
                     }`}
                   />
                 </button>
@@ -1430,9 +1378,9 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                 {isOpen && (
                   <div
                     id={`faq-panel-${faq.id}`}
-                    className="px-4 sm:px-5 pb-5 pt-0 border-t border-slate-800/70"
+                    className="px-4 sm:px-5 pb-5 pt-0 border-t border-edge"
                   >
-                    <p className="pt-3.5 text-xs sm:text-sm font-sans text-slate-300 leading-relaxed">
+                    <p className="pt-3.5 text-xs sm:text-sm font-sans text-ink-body leading-relaxed">
                       {faq.answer}
                     </p>
                   </div>
@@ -1443,13 +1391,13 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         </div>
 
         {/* Bottom Direct Prompt */}
-        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono text-slate-400 border-t border-slate-800/80">
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono text-ink-muted border-t border-edge">
           <span>
             Have a specific workload, budget target, or network topology question?
           </span>
           <a
             href={`tel:${profileData.phone}`}
-            className="text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1.5"
+            className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1.5"
           >
             <Phone className="w-3.5 h-3.5" />
             <span>Call or text {profileData.phone} or submit below</span>
@@ -1457,240 +1405,44 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         </div>
       </section>
 
-      {/* Direct Service Request / Consultation Form with Phone, Remote Option & 30-Min Calendar Callback */}
-      <div
-        id="pure-service-request-form"
-        className={`p-8 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-6`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
-              <Mail className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-mono font-bold text-slate-100">
-                Submit Service Request or Consultation
-              </h2>
-              <p className="text-xs font-mono text-slate-400">
-                Saves to Google Forms, emails your signed-in Gmail alert, creates a &ldquo;Reply&rdquo; Google Task, labels contact under &ldquo;Customers from form&rdquo;, &amp; schedules optional 30-min Calendar event.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowGoogleFormModal(true)}
-              className="px-3 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 font-mono text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Google Form Modal</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDemoToast}
-              className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Test triggering the Google Form confirmation toast"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Test Toast</span>
-            </button>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmitQuote} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono text-slate-300">Your Full Name *</label>
-              <input
-                type="text"
-                required
-                value={contactName}
-                onChange={(e) => setContactName(e.target.value)}
-                placeholder="e.g. Alex Mercer"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 focus:border-emerald-500 outline-none"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono text-slate-300">Your Email Address *</label>
-              <input
-                type="email"
-                required
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
-                placeholder="e.g. alex@example.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 focus:border-emerald-500 outline-none"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono text-slate-300">Phone Number *</label>
-              <input
-                type="tel"
-                required
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                placeholder="e.g. (585) 555-0199"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 focus:border-emerald-500 outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono text-slate-300">Service Needed</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => setServiceCategory('build')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
-                  serviceCategory === 'build'
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                Custom PC Build
-              </button>
-              <button
-                type="button"
-                onClick={() => setServiceCategory('repair')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
-                  serviceCategory === 'repair'
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                Hardware Repair
-              </button>
-              <button
-                type="button"
-                onClick={() => setServiceCategory('it')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
-                  serviceCategory === 'it'
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                Managed IT Support
-              </button>
-              <button
-                type="button"
-                onClick={() => setServiceCategory('data')}
-                className={`py-2 px-3 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
-                  serviceCategory === 'data'
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                Data Recovery
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Remote Tech Support Only Checkbox */}
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <label className="text-xs font-mono font-bold text-slate-200 cursor-pointer">
-                  Remote Tech Support Only?
-                </label>
-                <p className="text-[11px] font-sans text-slate-400">
-                  Check if you prefer virtual remote diagnostics rather than an on-site or drop-off visit.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={remoteOnly}
-                onChange={(e) => setRemoteOnly(e.target.checked)}
-                className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
-              />
-            </div>
-
-            {/* Optional 30-Minute Callback / Work Date Picker */}
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Preferred Callback / Work Date (Optional)</span>
-                </label>
-                {preferredDateTime && (
-                  <button
-                    type="button"
-                    onClick={() => setPreferredDateTime('')}
-                    className="text-[10px] font-mono text-slate-400 hover:text-slate-200 cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-              <input
-                type="datetime-local"
-                value={preferredDateTime}
-                onChange={(e) => setPreferredDateTime(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:border-sky-500 outline-none"
-              />
-              <p className="text-[10px] font-sans text-slate-500 flex items-center gap-1">
-                <Clock className="w-3 h-3 text-sky-400" />
-                <span>Books a 30-min Google Calendar event &amp; includes time in Gmail alert.</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono text-slate-300">Project Details or System Issue</label>
-            <textarea
-              rows={3}
-              value={contactMsg}
-              onChange={(e) => setContactMsg(e.target.value)}
-              placeholder="Describe your computer hardware requirements, preferred specs, or symptoms if requesting repair..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 focus:border-emerald-500 outline-none"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-            <button
-              type="submit"
-              className="flex-1 w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {formSent ? (
-                <>
-                  <Check className="w-4 h-4 text-white" />
-                  <span>Synced to Forms, Gmail, Tasks &amp; Contacts!</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>Submit Service Inquiry &amp; Sync Workspace</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowGoogleFormModal(true)}
-              className="w-full sm:w-auto px-4 py-3.5 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 font-mono text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-purple-300" />
-              <span>Google Form Intake</span>
-            </button>
-          </div>
-        </form>
-      </div>
+      {/* Unified Guided Contact Hub (Pure Computers + Hire Me + Meet/Chat) */}
+      <GuidedContactHub
+        sectionId="pure-service-request-form"
+        currentTheme={currentTheme}
+        defaultIntent="tech_support"
+        user={user}
+        authToken={authToken}
+        isLoggingIn={isLoggingIn}
+        onSignIn={handleLogin}
+        formConfig={formConfig}
+        onOpenGoogleFormModal={() => setShowGoogleFormModal(true)}
+        contextLabel="Pure Computers"
+        prefillDetails={quotePrefill?.details}
+        prefillServiceCategory={quotePrefill?.category}
+        prefillNonce={quotePrefill?.nonce}
+        onSubmitted={(report) => {
+          setLastExecutionReport(report);
+          if (user) {
+            fetchConsultations(user.uid, false);
+            if (authToken) fetchTasks(authToken);
+          }
+        }}
+      />
 
       {/* Google Tasks Manager Modal / Drawer */}
       {showTasksModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className={`w-full max-w-2xl p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-6 shadow-2xl`}>
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+            <div className="flex items-center justify-between border-b border-edge pb-4">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                   <ListTodo className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-mono font-bold text-slate-100">
+                  <h3 className="text-xl font-mono font-bold text-ink">
                     Google Tasks Follow-Up List
                   </h3>
-                  <p className="text-xs font-mono text-slate-400">
+                  <p className="text-xs font-mono text-ink-muted">
                     Manage &ldquo;Reply to Customer&rdquo; tasks synchronized with your Google account
                   </p>
                 </div>
@@ -1698,7 +1450,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => setShowTasksModal(false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body font-mono text-xs cursor-pointer"
               >
                 Close
               </button>
@@ -1706,23 +1458,23 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
               {loadingTasks ? (
-                <div className="text-center py-8 text-xs font-mono text-slate-400">Loading Google Tasks...</div>
+                <div className="text-center py-8 text-xs font-mono text-ink-muted">Loading Google Tasks...</div>
               ) : tasks.length === 0 ? (
-                <div className="text-center py-8 text-xs font-mono text-slate-400">
+                <div className="text-center py-8 text-xs font-mono text-ink-muted">
                   No tasks found in your default Google Tasks list. Submit a service request to create a reply task automatically!
                 </div>
               ) : (
                 tasks.map((task) => (
                   <div
                     key={task.id}
-                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-start justify-between gap-4"
+                    className="p-4 rounded-2xl bg-surface-inset border border-edge flex items-start justify-between gap-4"
                   >
                     <div className="space-y-1">
-                      <div className={`text-xs font-mono font-bold ${task.status === 'completed' ? 'line-through text-slate-500' : 'text-slate-100'}`}>
+                      <div className={`text-xs font-mono font-bold ${task.status === 'completed' ? 'line-through text-ink-subtle' : 'text-ink'}`}>
                         {task.title}
                       </div>
                       {task.notes && (
-                        <p className="text-xs font-sans text-slate-400 whitespace-pre-line leading-relaxed">
+                        <p className="text-xs font-sans text-ink-muted whitespace-pre-line leading-relaxed">
                           {task.notes}
                         </p>
                       )}
@@ -1731,7 +1483,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
                       <button
                         type="button"
                         onClick={() => handleCompleteTask(task.id)}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white font-mono text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-800 dark:text-emerald-300 hover:text-white font-mono text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
                       >
                         <CheckSquare className="w-3.5 h-3.5" />
                         <span>Complete</span>
@@ -1749,16 +1501,16 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
       {showResponsesModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className={`w-full max-w-2xl p-6 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} space-y-5 shadow-2xl`}>
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+            <div className="flex items-center justify-between border-b border-edge pb-4">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-purple-500/15 text-purple-400">
+                <div className="p-2 rounded-xl bg-purple-500/15 text-purple-700 dark:text-purple-400">
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-mono font-bold text-slate-100">
+                  <h3 className="text-lg font-mono font-bold text-ink">
                     Google Form Responses ({formResponses.length})
                   </h3>
-                  <p className="text-xs font-mono text-slate-400 truncate max-w-md">
+                  <p className="text-xs font-mono text-ink-muted truncate max-w-md">
                     {formConfig?.title || 'Pure Computers Google Form'}
                   </p>
                 </div>
@@ -1766,7 +1518,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
               <button
                 type="button"
                 onClick={() => setShowResponsesModal(false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-surface-deep hover:bg-surface-hover text-ink-body font-mono text-xs cursor-pointer"
               >
                 Close
               </button>
@@ -1774,23 +1526,23 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
 
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
               {loadingResponses ? (
-                <div className="text-center py-8 text-xs font-mono text-slate-400">Loading Google Form responses...</div>
+                <div className="text-center py-8 text-xs font-mono text-ink-muted">Loading Google Form responses...</div>
               ) : formResponses.length === 0 ? (
-                <div className="text-center py-8 text-xs font-mono text-slate-400">
+                <div className="text-center py-8 text-xs font-mono text-ink-muted">
                   No responses recorded on this Google Form yet.
                 </div>
               ) : (
                 formResponses.map((resp) => (
-                  <div key={resp.responseId} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                  <div key={resp.responseId} className="p-4 rounded-2xl bg-surface-inset border border-edge space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
                       <span>{resp.respondentEmail || 'Form Respondent'}</span>
                       <span>{resp.createTime ? new Date(resp.createTime).toLocaleString() : ''}</span>
                     </div>
                     <div className="space-y-1 text-xs">
                       {resp.answers.map((a, idx) => (
-                        <div key={idx} className="font-sans text-slate-300">
-                          <span className="font-mono text-slate-400">{a.question}: </span>
-                          <span className="text-slate-100">{a.value}</span>
+                        <div key={idx} className="font-sans text-ink-body">
+                          <span className="font-mono text-ink-muted">{a.question}: </span>
+                          <span className="text-ink">{a.value}</span>
                         </div>
                       ))}
                     </div>
@@ -1801,14 +1553,6 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
           </div>
         </div>
       )}
-
-      {/* Google Meet or Google Chat Direct Reach */}
-      <MeetChatReachCard
-        currentTheme={currentTheme}
-        user={user}
-        authToken={authToken}
-        contextLabel="Pure Computers"
-      />
 
       {/* Google Form Service Request Intake Modal */}
       <GoogleFormModal

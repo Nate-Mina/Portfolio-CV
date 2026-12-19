@@ -465,6 +465,11 @@
         "read": {
           "type": "boolean"
         },
+        "leadStatus": {
+          "type": "string",
+          "enum": ["New", "Contacted", "Scheduled", "Closed"],
+          "maxLength": 32
+        },
         "createdByUid": {
           "type": "string",
           "maxLength": 128,
@@ -480,6 +485,23 @@
         }
       },
       "required": ["recipientEmail", "sourceCollection", "sourceDocId", "sourceType", "title", "summary", "visitorName", "suggestedTaskTitle", "needsGoogleTask", "taskSynced", "webhookDispatched", "read", "createdByUid", "createdAt"]
+    },
+    "SiteMetrics": {
+      "title": "SiteMetrics",
+      "description": "Publicly readable aggregate site visit counter with strict +1 atomic increment validation.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "description": "Total recorded unique session visits."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last recorded visit."
+        }
+      },
+      "required": ["count", "updatedAt"]
     }
   },
   "firestore": {
@@ -506,6 +528,10 @@
     "/ownerNotifications/{notificationId}": {
       "schema": { "$ref": "#/entities/OwnerNotification" },
       "description": "Batched owner notification & Google Task follow-up queue items readable and manageable only by the verified owner."
+    },
+    "/siteMetrics/{metricId}": {
+      "schema": { "$ref": "#/entities/SiteMetrics" },
+      "description": "Public aggregate metrics (strictly visitors doc) allowing validated atomic +1 increments only."
     }
   }
 }

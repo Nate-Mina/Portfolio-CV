@@ -15,6 +15,7 @@ import {
   limit,
   startAfter,
   writeBatch,
+  increment,
   serverTimestamp,
   QueryDocumentSnapshot,
   DocumentData,
@@ -226,6 +227,8 @@ export interface VoiceSessionRecord {
   updatedAt?: any;
 }
 
+export type LeadStatus = 'New' | 'Contacted' | 'Scheduled' | 'Closed';
+
 export interface OwnerNotificationRecord {
   id?: string;
   recipientEmail: 'furtheraptitudes@gmail.com' | 'natemina@gmail.com';
@@ -243,6 +246,7 @@ export interface OwnerNotificationRecord {
   googleTaskId?: string;
   webhookDispatched: boolean;
   read: boolean;
+  leadStatus?: LeadStatus;
   createdByUid: string;
   createdAt?: any;
   updatedAt?: any;
@@ -851,5 +855,90 @@ export const markOwnerNotificationRead = async (notificationId: string): Promise
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+};
+
+export const updateOwnerNotificationLeadStatus = async (
+  notificationId: string,
+  leadStatus: LeadStatus
+): Promise<void> => {
+  if (!notificationId || !ID_PATTERN.test(notificationId)) return;
+  const path = `ownerNotifications/${notificationId}`;
+  try {
+    await updateDoc(doc(db, 'ownerNotifications', notificationId), {
+      leadStatus,
+      read: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+};
+
+export const updateGuestSubmissionStatus = async (
+  submissionId: string,
+  status: GuestIntakeRecord['status']
+): Promise<void> => {
+  if (!submissionId || !ID_PATTERN.test(submissionId)) return;
+  const path = `guestSubmissions/${submissionId}`;
+  try {
+    await updateDoc(doc(db, 'guestSubmissions', submissionId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+};
+
+export const updateVoiceSessionStatus = async (
+  sessionId: string,
+  status: VoiceSessionRecord['status']
+): Promise<void> => {
+  if (!sessionId || !ID_PATTERN.test(sessionId)) return;
+  const path = `voiceSessions/${sessionId}`;
+  try {
+    await updateDoc(doc(db, 'voiceSessions', sessionId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+};
+
+export const fetchSiteVisits = async (): Promise<number | null> => {
+  const ref = doc(db, 'siteMetrics', 'visitors');
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return 0;
+    const raw = snap.data()?.count;
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
+  } catch (error) {
+    console.warn('Unable to fetch site visits:', error);
+    return null;
+  }
+};
+
+export const incrementSiteVisits = async (): Promise<number | null> => {
+  const ref = doc(db, 'siteMetrics', 'visitors');
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        count: 1,
+        updatedAt: serverTimestamp(),
+      });
+      return 1;
+    }
+    await updateDoc(ref, {
+      count: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    const current = snap.data()?.count;
+    return typeof current === 'number' && Number.isFinite(current) ? current + 1 : null;
+  } catch (error) {
+    console.warn('Unable to increment site visits:', error);
+    return null;
   }
 };

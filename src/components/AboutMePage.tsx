@@ -84,39 +84,39 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
                 />
                 {onOpenGallery && (
                   <div className="absolute inset-0 rounded-[14px] bg-slate-950/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                    <Maximize2 className="w-5 h-5 text-emerald-400" />
+                    <Maximize2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
                   </div>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-mono font-semibold">
+                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-mono font-semibold">
                   <Sparkles className="w-3 h-3" />
                   <span>About Me &bull; Executive Overview</span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-mono font-bold text-slate-100 tracking-tight">
+                <h1 className="text-2xl sm:text-3xl font-mono font-bold text-ink tracking-tight">
                   {profileData.name}
                 </h1>
-                <p className="text-sm font-mono font-semibold text-emerald-400">
+                <p className="text-sm font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   {profileData.title} &bull; CEO at {profileData.company}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-400 pt-0.5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-ink-muted pt-0.5">
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                    <MapPin className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     {profileData.location}
                   </span>
                   <a
                     href={`tel:${profileData.phone.replace(/\D/g, '')}`}
-                    className="inline-flex items-center gap-1 hover:text-emerald-400 transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
                   >
-                    <Phone className="w-3.5 h-3.5 text-sky-400" />
+                    <Phone className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                     {profileData.phone}
                   </a>
                   <a
                     href={`mailto:${profileData.emails[1] || profileData.emails[0]}`}
-                    className="inline-flex items-center gap-1 hover:text-emerald-400 transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
                   >
-                    <Mail className="w-3.5 h-3.5 text-purple-400" />
+                    <Mail className="w-3.5 h-3.5 text-purple-700 dark:text-purple-400" />
                     {profileData.emails[1] || profileData.emails[0]}
                   </a>
                 </div>
@@ -139,9 +139,9 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('resume')}
-                  className="px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700 font-mono text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-surface-elevated hover:bg-surface-hover text-ink-body border border-edge-strong font-mono text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <FileText className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                   <span>Open Full CV &amp; Resume</span>
                 </button>
               )}
@@ -149,14 +149,14 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
           </div>
 
           {/* Concise Bio & Philosophy */}
-          <p className="relative z-10 text-sm font-sans text-slate-200 leading-relaxed border-t border-slate-800/80 pt-4">
+          <p className="relative z-10 text-sm font-sans text-ink-body leading-relaxed border-t border-edge pt-4">
             {profileData.bioSummary}{' '}
             Outside of leading custom workstations, marine fiber infrastructure, and applied AI engineering, I release original music under{' '}
             <a
               href="https://nate-mina.github.io/DomInNATEly/"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-purple-300 font-mono font-semibold hover:underline"
+              className="text-purple-800 dark:text-purple-300 font-mono font-semibold hover:underline"
             >
               DomInNATEly
             </a>{' '}
@@ -165,7 +165,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               href="https://nate-mina.github.io/E.MUSK-AUTOBIO-PARODY/"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-emerald-400 font-mono font-semibold hover:underline inline-flex items-center gap-1"
+              className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold hover:underline inline-flex items-center gap-1"
             >
               <em>&ldquo;The System &amp; The Soul&rdquo;</em>
               <ExternalLink className="w-3 h-3 inline" />
@@ -180,10 +180,10 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
           <section
             className={`lg:col-span-7 p-6 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-4`}
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-edge pb-3">
               <div className="flex items-center gap-2.5">
-                <Briefcase className="w-5 h-5 text-sky-400" />
-                <h2 className="text-base sm:text-lg font-mono font-bold text-slate-100">
+                <Briefcase className="w-5 h-5 text-sky-700 dark:text-sky-400" />
+                <h2 className="text-base sm:text-lg font-mono font-bold text-ink">
                   Career &amp; Experience Highlights
                 </h2>
               </div>
@@ -191,7 +191,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('resume')}
-                  className="text-[11px] font-mono text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>Full CV</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -203,17 +203,17 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               {keyExperiences.map((exp, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800/80 space-y-1.5"
+                  className="p-3.5 rounded-xl bg-surface-inset/75 border border-edge space-y-1.5"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-mono font-bold text-slate-100">{exp.role}</h3>
-                    <span className="text-[11px] font-mono text-slate-400">{exp.period}</span>
+                    <h3 className="text-sm font-mono font-bold text-ink">{exp.role}</h3>
+                    <span className="text-[11px] font-mono text-ink-muted">{exp.period}</span>
                   </div>
-                  <div className="text-xs font-mono text-emerald-400 font-semibold">
-                    {exp.company} &bull; <span className="text-slate-400 font-normal">{exp.location}</span>
+                  <div className="text-xs font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                    {exp.company} &bull; <span className="text-ink-muted font-normal">{exp.location}</span>
                   </div>
                   {exp.highlights[0] && (
-                    <p className="text-xs font-sans text-slate-300 leading-relaxed pt-0.5">
+                    <p className="text-xs font-sans text-ink-body leading-relaxed pt-0.5">
                       {exp.highlights[0]}
                     </p>
                   )}
@@ -229,24 +229,24 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               <section
                 className={`p-5 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-3`}
               >
-                <div className="flex items-center gap-2 border-b border-slate-800 pb-2.5">
-                  <GraduationCap className="w-4 h-4 text-emerald-400" />
-                  <h2 className="text-sm font-mono font-bold text-slate-100 uppercase tracking-wider">
+                <div className="flex items-center gap-2 border-b border-edge pb-2.5">
+                  <GraduationCap className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                  <h2 className="text-sm font-mono font-bold text-ink uppercase tracking-wider">
                     Education
                   </h2>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-sm font-mono font-bold text-slate-100">
+                  <div className="text-sm font-mono font-bold text-ink">
                     {primaryEducation.institution}
                   </div>
-                  <div className="text-xs font-mono text-emerald-400 font-semibold">
+                  <div className="text-xs font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                     {primaryEducation.degree}
                   </div>
-                  <div className="text-[11px] font-mono text-slate-400">
+                  <div className="text-[11px] font-mono text-ink-muted">
                     {primaryEducation.period} &bull; {primaryEducation.location}
                   </div>
                   {primaryEducation.details?.[0] && (
-                    <p className="text-xs font-sans text-slate-300 pt-1 leading-relaxed">
+                    <p className="text-xs font-sans text-ink-body pt-1 leading-relaxed">
                       {primaryEducation.details[0]}
                     </p>
                   )}
@@ -258,23 +258,23 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             <section
               className={`p-5 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-3`}
             >
-              <div className="flex items-center gap-2 border-b border-slate-800 pb-2.5">
-                <Code className="w-4 h-4 text-sky-400" />
-                <h2 className="text-sm font-mono font-bold text-slate-100 uppercase tracking-wider">
+              <div className="flex items-center gap-2 border-b border-edge pb-2.5">
+                <Code className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+                <h2 className="text-sm font-mono font-bold text-ink uppercase tracking-wider">
                   Core Engineering &amp; Tech Stack
                 </h2>
               </div>
               <div className="space-y-2.5">
                 {profileData.techStack.slice(0, 4).map((group) => (
                   <div key={group.domain} className="space-y-1">
-                    <div className="text-[11px] font-mono font-bold text-emerald-400">
+                    <div className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
                       {group.domain}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {group.technologies.slice(0, 4).map((tech) => (
                         <span
                           key={tech}
-                          className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300"
+                          className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-inset border border-edge text-ink-body"
                         >
                           {tech}
                         </span>
@@ -289,22 +289,22 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             <section
               className={`p-5 rounded-2xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-xl space-y-3`}
             >
-              <div className="flex items-center gap-2 border-b border-slate-800 pb-2.5">
-                <Award className="w-4 h-4 text-amber-400" />
-                <h2 className="text-sm font-mono font-bold text-slate-100 uppercase tracking-wider">
+              <div className="flex items-center gap-2 border-b border-edge pb-2.5">
+                <Award className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                <h2 className="text-sm font-mono font-bold text-ink uppercase tracking-wider">
                   Honors &amp; Certifications
                 </h2>
               </div>
-              <ul className="space-y-1.5 text-xs font-sans text-slate-300">
+              <ul className="space-y-1.5 text-xs font-sans text-ink-body">
                 {profileData.awards.map((award, idx) => (
                   <li key={idx} className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-200">{award.title}</span>
-                    <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                    <span className="font-medium text-ink-body">{award.title}</span>
+                    <span className="text-[11px] font-mono text-ink-muted shrink-0">
                       {award.organization}
                     </span>
                   </li>
                 ))}
-                <li className="pt-1 border-t border-slate-800/80 text-[11px] font-mono text-slate-400">
+                <li className="pt-1 border-t border-edge text-[11px] font-mono text-ink-muted">
                   {profileData.certifications.length} Verified Certifications &bull;{' '}
                   {profileData.memberships.join(' • ')}
                 </li>
@@ -315,20 +315,20 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
 
         {/* Bottom Autobiography Banner & Quick Links */}
         <section
-          className={`p-5 sm:p-6 rounded-2xl border border-purple-500/30 bg-gradient-to-r from-purple-950/40 via-slate-900/90 to-emerald-950/40 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}
+          className={`p-5 sm:p-6 rounded-2xl border border-purple-500/30 bg-gradient-to-r from-purple-950/40 via-surface to-surface-inset shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}
         >
           <div className="space-y-1">
-            <h2 className="text-sm sm:text-base font-mono font-bold text-slate-100 flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-purple-400" />
+            <h2 className="text-sm sm:text-base font-mono font-bold text-ink flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-purple-700 dark:text-purple-400" />
               <span>Want the full story behind the resume?</span>
             </h2>
-            <p className="text-xs font-sans text-slate-300">
+            <p className="text-xs font-sans text-ink-body">
               Read the detailed two-page autobiographical edition or explore the full{' '}
               <a
                 href="https://nate-mina.github.io/E.MUSK-AUTOBIO-PARODY/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-emerald-400 font-mono font-semibold hover:underline inline-flex items-center gap-1"
+                className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold hover:underline inline-flex items-center gap-1"
               >
                 <em>&ldquo;The System &amp; The Soul&rdquo;</em> book about Elon Musk
                 <ExternalLink className="w-3 h-3 inline" />
@@ -350,7 +350,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               href="https://nate-mina.github.io/E.MUSK-AUTOBIO-PARODY/"
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-purple-300 border border-purple-500/40 font-mono text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-hover text-purple-800 dark:text-purple-300 border border-purple-500/40 font-mono text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Open Book</span>
@@ -361,7 +361,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               href={profileData.website}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-700 font-mono text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-hover text-emerald-700 dark:text-emerald-400 border border-edge-strong font-mono text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>PureComp.Net</span>
@@ -370,7 +370,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             <button
               type="button"
               onClick={onOpenTerminal}
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 font-mono text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-hover text-ink-body border border-edge-strong font-mono text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Terminal className="w-3.5 h-3.5" />
               <span>CLI</span>
@@ -392,7 +392,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
           <button
             type="button"
             onClick={() => switchView('simple')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-emerald-400 border border-emerald-500/30 text-xs font-mono font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-hover text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 text-xs font-mono font-bold transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Simple About Me</span>
@@ -402,35 +402,35 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('resume')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-mono font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-hover text-ink-body border border-edge-strong text-xs font-mono font-semibold transition-colors cursor-pointer"
             >
-              <FileText className="w-3.5 h-3.5 text-sky-400" />
+              <FileText className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
               <span>View CV &amp; Resume Tab</span>
             </button>
           )}
         </div>
 
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 border-b border-slate-800 pb-5">
+        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 border-b border-edge pb-5">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/30 flex items-center gap-1.5">
+              <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/30 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Executive Memoir &amp; Career Synthesis</span>
               </span>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-xs font-mono text-ink-muted">
                 2-Page Edition
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-mono font-bold text-slate-100 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-mono font-bold text-ink tracking-tight">
               About Nathaniel (Nate) Mina
             </h1>
-            <p className="text-xs sm:text-sm font-sans text-slate-300">
+            <p className="text-xs sm:text-sm font-sans text-ink-body">
               The concise two-page synthesis of my autobiography inspired alongside my book{' '}
               <a
                 href="https://nate-mina.github.io/E.MUSK-AUTOBIO-PARODY/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-emerald-400 font-mono font-semibold hover:underline inline-flex items-center gap-1"
+                className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold hover:underline inline-flex items-center gap-1"
               >
                 <em>&ldquo;The System &amp; The Soul&rdquo;</em> (about Elon Musk)
                 <ExternalLink className="w-3 h-3 inline" />
@@ -440,13 +440,13 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
           </div>
 
           {/* Quick Page View Switcher */}
-          <div className="flex items-center gap-1 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 shrink-0 text-xs font-mono font-semibold">
+          <div className="flex items-center gap-1 bg-surface-elevated p-1.5 rounded-2xl border border-edge shrink-0 text-xs font-mono font-semibold">
             <button
               onClick={() => setCurrentPage('both')}
               className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
                 currentPage === 'both'
                   ? 'bg-purple-600 text-white shadow-sm font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Complete (2 Pages)
@@ -456,7 +456,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
                 currentPage === 1
                   ? 'bg-emerald-600 text-white shadow-sm font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Page 1: The Engineer
@@ -466,7 +466,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
                 currentPage === 2
                   ? 'bg-sky-600 text-white shadow-sm font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Page 2: The Musician &amp; Soul
@@ -475,7 +475,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
         </div>
 
         {/* Quick Credentials Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-300 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-ink-body pt-1">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span><strong>B.S. Mechanical Engineering</strong> &bull; RIT (7% Cohort)</span>
@@ -504,28 +504,28 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
       {(currentPage === 'both' || currentPage === 1) && (
         <article className={`p-8 sm:p-10 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-2xl relative overflow-hidden backdrop-blur-md space-y-6 transition-all`}>
           {/* Page Top Header Bar */}
-          <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div className="flex items-center justify-between border-b border-edge pb-4">
             <div className="flex items-center gap-2.5">
-              <span className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono font-bold text-xs">
+              <span className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-mono font-bold text-xs">
                 PAGE 01 / 02
               </span>
               <div>
-                <h2 className="text-lg sm:text-xl font-mono font-bold text-slate-100">
+                <h2 className="text-lg sm:text-xl font-mono font-bold text-ink">
                   Part I: The Analytical Blueprint &amp; The Crucible
                 </h2>
-                <p className="text-[11px] font-mono text-slate-400">
+                <p className="text-[11px] font-mono text-ink-muted">
                   Bunker Foundations &bull; RIT&apos;s 7% Crucible &bull; Marine IT &amp; Siemens &bull; The Napkin Bucket List
                 </p>
               </div>
             </div>
 
-            <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-400">
+            <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-surface border border-edge text-[10px] font-mono text-ink-muted">
               Deterministic Systems
             </span>
           </div>
 
           {/* Narrative Content */}
-          <div className="space-y-4 font-sans text-slate-200 text-sm sm:text-base leading-relaxed">
+          <div className="space-y-4 font-sans text-ink-body text-sm sm:text-base leading-relaxed">
             <p>
               I have spent my life approaching reality through a first-principles engineering lens. Raised in Henrietta, New York
               amid volatile domestic friction, I quickly discovered that while human behavior can feel unpredictable, the physical universe
@@ -541,25 +541,25 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             </p>
 
             {/* Embedded Resume & Career Matrix Callout */}
-            <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3 my-4">
-              <div className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold flex items-center gap-2">
+            <div className="p-5 rounded-2xl bg-surface-inset border border-edge space-y-3 my-4">
+              <div className="text-xs font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-2">
                 <Server className="w-4 h-4" />
                 <span>Engineering &amp; Enterprise Track Record</span>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-sans text-slate-300">
-                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
-                  <strong className="text-slate-100 block font-mono">Rochester Institute of Tech (RIT)</strong>
-                  <span className="text-[11px] text-slate-400 block pb-1">B.S. Mechanical Engineering</span>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-sans text-ink-body">
+                <div className="p-3 rounded-xl bg-surface-elevated border border-edge">
+                  <strong className="text-ink block font-mono">Rochester Institute of Tech (RIT)</strong>
+                  <span className="text-[11px] text-ink-muted block pb-1">B.S. Mechanical Engineering</span>
                   Conquered the notorious 7% cohort graduation rate, mastering solid mechanics, thermodynamics, fluid dynamics, and FEA.
                 </div>
-                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
-                  <strong className="text-slate-100 block font-mono">Waveguide Communications</strong>
-                  <span className="text-[11px] text-slate-400 block pb-1">Marine IT Project Lead (Germany/FL)</span>
+                <div className="p-3 rounded-xl bg-surface-elevated border border-edge">
+                  <strong className="text-ink block font-mono">Waveguide Communications</strong>
+                  <span className="text-[11px] text-ink-muted block pb-1">Marine IT Project Lead (Germany/FL)</span>
                   Architected shipboard fiber network infrastructure for global vessels; conducted Finite Element Analysis for harsh marine stress.
                 </div>
-                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
-                  <strong className="text-slate-100 block font-mono">Siemens Energy Global</strong>
-                  <span className="text-[11px] text-slate-400 block pb-1">Munich Technical Design Lead</span>
+                <div className="p-3 rounded-xl bg-surface-elevated border border-edge">
+                  <strong className="text-ink block font-mono">Siemens Energy Global</strong>
+                  <span className="text-[11px] text-ink-muted block pb-1">Munich Technical Design Lead</span>
                   Led a 10-engineer team delivering three flagship hardware/software products generating $10M in revenue on a $1M budget.
                 </div>
               </div>
@@ -576,18 +576,18 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             <p>
               Lying in that bed, convinced death was near, I scrawled a fearless <strong>bucket list on a hospital napkin</strong>, vowing
               to compress a lifetime of risk, enterprise, and intensity into a single decade.
-              <strong className="text-emerald-300 font-mono ml-1">I completed every single item on that napkin by age 27.</strong>
+              <strong className="text-emerald-800 dark:text-emerald-300 font-mono ml-1">I completed every single item on that napkin by age 27.</strong>
               Yet at the bottom of the list lay the unoptimized question: <em>&ldquo;Now what?&rdquo;</em>
             </p>
           </div>
 
           {/* Page Footer */}
-          <div className="pt-4 border-t border-slate-800 flex items-center justify-between text-xs font-mono text-slate-500">
+          <div className="pt-4 border-t border-edge flex items-center justify-between text-xs font-mono text-ink-subtle">
             <span>The System &amp; The Soul &bull; Part I Summary</span>
             {currentPage === 1 && (
               <button
                 onClick={() => setCurrentPage(2)}
-                className="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-bold cursor-pointer"
+                className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 flex items-center gap-1 font-bold cursor-pointer"
               >
                 <span>Proceed to Page 2</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -601,28 +601,28 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
       {(currentPage === 'both' || currentPage === 2) && (
         <article className={`p-8 sm:p-10 rounded-3xl border ${currentTheme.borderClass} ${currentTheme.cardBgClass} shadow-2xl relative overflow-hidden backdrop-blur-md space-y-6 transition-all`}>
           {/* Page Top Header Bar */}
-          <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div className="flex items-center justify-between border-b border-edge pb-4">
             <div className="flex items-center gap-2.5">
-              <span className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 font-mono font-bold text-xs">
+              <span className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-700 dark:text-purple-400 font-mono font-bold text-xs">
                 PAGE 02 / 02
               </span>
               <div>
-                <h2 className="text-lg sm:text-xl font-mono font-bold text-slate-100">
+                <h2 className="text-lg sm:text-xl font-mono font-bold text-ink">
                   Part II: The Creative Awakening &amp; The Polymath Soul
                 </h2>
-                <p className="text-[11px] font-mono text-slate-400">
+                <p className="text-[11px] font-mono text-ink-muted">
                   Cognitive Debugging &bull; Becoming DomInNATEly &bull; Pure Computers &bull; Applied Thermodynamics
                 </p>
               </div>
             </div>
 
-            <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono text-purple-300">
+            <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-surface border border-edge text-[10px] font-mono text-purple-800 dark:text-purple-300">
               Creative &amp; Philosophical Synthesis
             </span>
           </div>
 
           {/* Narrative Content */}
-          <div className="space-y-4 font-sans text-slate-200 text-sm sm:text-base leading-relaxed">
+          <div className="space-y-4 font-sans text-ink-body text-sm sm:text-base leading-relaxed">
             <p>
               The post-operative recovery introduced pharmaceutical opioids. When someone noted that intranasal ingestion yielded
               ~95% bioavailability versus ~50% oral absorption, my analytical mind fell into a lethal trap: weaponizing efficiency against
@@ -634,15 +634,15 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             {/* The Pivotal Musical Awakening Callout */}
             <div className="p-6 rounded-2xl bg-gradient-to-r from-purple-950/60 to-slate-900/90 border border-purple-800/60 space-y-3 my-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="text-xs font-mono text-purple-300 font-bold flex items-center gap-2">
-                  <Music className="w-4 h-4 text-purple-400" />
+                <span className="text-xs font-mono text-purple-800 dark:text-purple-300 font-bold flex items-center gap-2">
+                  <Music className="w-4 h-4 text-purple-700 dark:text-purple-400" />
                   <span>The Unexpected Muse: DomInNATEly Music</span>
                 </span>
                 <a
                   href="https://nate-mina.github.io/DomInNATEly/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs font-mono text-purple-300 hover:text-white underline font-semibold flex items-center gap-1"
+                  className="text-xs font-mono text-purple-800 dark:text-purple-300 hover:text-white underline font-semibold flex items-center gap-1"
                 >
                   <span>Listen on Music Portfolio</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -653,7 +653,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
                 <strong> writing original music and producing albums would have been the absolute LAST thing I ever envisioned myself doing.</strong>
                 In school, I was strictly the guy with the graphing calculator, the tennis racket, and the circuit schematics.
               </p>
-              <p className="text-xs font-sans text-slate-300 leading-relaxed">
+              <p className="text-xs font-sans text-ink-body leading-relaxed">
                 Yet as I healed, I discovered that mathematics can diagnose a system failure, but it cannot express the ache of survival.
                 Under the artist moniker <strong className="text-white font-mono">DomInNATEly</strong>, sound synthesis became applied physics
                 elevated into emotional truth—merging acoustic frequency envelopes, heavy guitar riffs, and melodic ballads to express what
@@ -664,7 +664,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
             <p>
               This realization culminated in love and philosophy. When relationships were tested by past trauma firewalls, my instinct was
               to present formal game theory and the <strong>Trust Equation</strong>:
-              <span className="font-mono text-purple-300 font-bold mx-1">T = (R + I) / S</span>
+              <span className="font-mono text-purple-800 dark:text-purple-300 font-bold mx-1">T = (R + I) / S</span>
               (Trust = Reliability + Intimacy / Self-Orientation). But human hearts are not algorithms to be solved. Love requires accepting
               vulnerability without a mathematical guarantee.
             </p>
@@ -676,18 +676,18 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
               nodes to warm outdoor pool water—defying conventional utility bills through deterministic thermal engineering.
             </p>
 
-            <blockquote className="p-4 rounded-2xl bg-slate-950/80 border-l-4 border-purple-500 font-mono text-xs sm:text-sm text-slate-300 italic">
+            <blockquote className="p-4 rounded-2xl bg-surface-inset border-l-4 border-purple-500 font-mono text-xs sm:text-sm text-ink-body italic">
               &ldquo;Surviving the human condition ultimately requires accepting chaos, embracing vulnerability, and recognizing that love,
               trust, and healing reside in spaces that no calculator can ever fully map. The equation does not resolve. You solve it anyway.&rdquo;
             </blockquote>
           </div>
 
           {/* Page 2 Action Footer */}
-          <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+          <div className="pt-4 border-t border-edge flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
             <button
               type="button"
               onClick={() => switchView('simple')}
-              className="text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Simple About Me</span>
@@ -716,7 +716,7 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
 
               <button
                 onClick={onOpenTerminal}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-800 font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-surface hover:bg-surface-hover text-emerald-700 dark:text-emerald-400 border border-edge font-bold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Terminal className="w-3.5 h-3.5" />
                 <span>CLI Terminal</span>

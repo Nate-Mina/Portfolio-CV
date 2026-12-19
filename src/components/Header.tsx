@@ -1,9 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Terminal, QrCode, Download, Sparkles, Check, Briefcase, ArrowRight, ChevronDown, Sun, Moon } from 'lucide-react';
+import {
+  Terminal,
+  QrCode,
+  Download,
+  Sparkles,
+  Check,
+  Briefcase,
+  ArrowRight,
+  ChevronDown,
+  Sun,
+  Moon,
+} from 'lucide-react';
 import { JekyllTheme, PortfolioTabId } from '../types';
 import { jekyllThemes, profileData } from '../data/profileData';
 import { handleImageError } from '../utils/imageUtils';
 import { exportCvPdf } from '../utils/exportPdfCv';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   currentTheme: JekyllTheme;
@@ -15,6 +27,17 @@ interface HeaderProps {
   onOpenGallery?: () => void;
   onOpenHire?: (preset?: 'employer' | 'contract' | 'portfolio_build') => void;
 }
+
+const NAV_TABS: { id: PortfolioTabId; label: string; activeClass?: string }[] = [
+  { id: 'links', label: 'Link In Bio' },
+  { id: 'resume', label: 'CV & Resume' },
+  { id: 'purecomp', label: 'Pure Computers' },
+  { id: 'portfolio', label: 'Portfolio / Works' },
+  { id: 'music', label: 'Music & Podcasts', activeClass: 'bg-red-600 text-white shadow-sm font-semibold' },
+  { id: 'cases', label: 'Case Studies' },
+  { id: 'about', label: 'About Me', activeClass: 'bg-purple-600 text-white shadow-sm font-semibold' },
+  { id: 'hire', label: 'Contact Me' },
+];
 
 export const Header: React.FC<HeaderProps> = ({
   currentTheme,
@@ -34,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     setIsGlowing(true);
-    const timer = setTimeout(() => setIsGlowing(false), 800);
+    const timer = setTimeout(() => setIsGlowing(false), 700);
     return () => clearTimeout(timer);
   }, [currentTheme.id]);
 
@@ -70,9 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && headerRef.current) {
-      resizeObserver = new ResizeObserver(() => {
-        updateHeaderHeight();
-      });
+      resizeObserver = new ResizeObserver(updateHeaderHeight);
       resizeObserver.observe(headerRef.current);
     }
 
@@ -95,22 +116,22 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      {/* Top Custom Portfolio Promo Banner (not frozen; scrolls with page) */}
-      <div className="w-full shrink-0 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-sky-950/90 border-b border-emerald-500/25 promo-banner-preserve">
-        <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex items-center justify-center">
+      {/* Shortened 1-line promo banner */}
+      <div className="w-full shrink-0 bg-gradient-to-r from-emerald-950 via-slate-900 to-sky-950 border-b border-emerald-500/30 promo-banner-preserve">
+        <div className="max-w-7xl mx-auto px-3 py-1 flex items-center justify-center">
           <button
             type="button"
             onClick={() => (onOpenHire ? onOpenHire('portfolio_build') : setActiveTab('hire'))}
-            className="text-[11px] sm:text-xs font-mono text-emerald-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer text-center group"
+            className="text-[11px] sm:text-xs font-mono text-emerald-200 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer group truncate"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>
-              Like this portfolio?{' '}
-              <span className="underline decoration-emerald-400/70 underline-offset-2 font-bold text-white group-hover:text-emerald-300">
-                Get your Custom Interactive CV to show employer&apos;s, TXT/Call Nathaniel now at (585)484-1764 for free estimate and get yours for as low as $20
+            <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+            <span className="truncate">
+              Custom Interactive CV from <strong className="text-white">$20</strong> &mdash; Call/Text{' '}
+              <span className="underline decoration-emerald-400/70 underline-offset-2 font-semibold text-white">
+                (585) 484-1764
               </span>
             </span>
-            <ArrowRight className="w-3.5 h-3.5 text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+            <ArrowRight className="w-3 h-3 text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
           </button>
         </div>
       </div>
@@ -118,306 +139,225 @@ export const Header: React.FC<HeaderProps> = ({
       <header
         id="portfolio-main-header"
         ref={headerRef}
-        className="w-full shrink-0 border-b border-slate-800 bg-slate-950/95 backdrop-blur-md sticky top-0 z-40"
+        className="w-full shrink-0 border-b border-edge-strong bg-header-bg backdrop-blur-md sticky top-0 z-40 transition-colors duration-200"
       >
-        {/* Primary Navigation & Brand Header Bar */}
-        <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div
-            onClick={onOpenGallery}
-            className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-gradient-to-tr from-emerald-500 to-sky-500 p-0.5 shadow-lg shadow-emerald-950/40 cursor-pointer group hover:scale-105 transition-all relative shrink-0"
-            title={`Click to view photo gallery (${profileData.galleryPhotos?.length || 0} photos)`}
-          >
-            <img
-              src={profileData.avatarUrl}
-              alt={profileData.name}
-              data-filename="MAIN.jpg"
-              className="w-full h-full object-cover rounded-[7px] sm:rounded-[10px]"
-              referrerPolicy="no-referrer"
-              onError={(e) => handleImageError(e, 'MAIN.jpg')}
-            />
-            <div className="absolute inset-0 rounded-[7px] sm:rounded-[10px] bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            </div>
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm sm:text-base font-mono font-bold text-slate-100 tracking-tight truncate">
-                {profileData.name}
-              </h1>
-            </div>
-            <p className="text-[11px] sm:text-xs text-slate-400 font-mono truncate max-w-[200px] sm:max-w-none">
-              {profileData.title}
-            </p>
-          </div>
-        </div>
-
-        {/* View Tabs */}
-        <div className="flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800 overflow-x-auto no-scrollbar scroll-smooth max-w-full flex-nowrap sm:flex-wrap">
-          <button
-            onClick={() => setActiveTab('links')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'links'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            Link In Bio
-          </button>
-          <button
-            onClick={() => setActiveTab('resume')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'resume'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            CV &amp; Resume
-          </button>
-          <button
-            onClick={() => setActiveTab('purecomp')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'purecomp'
-                ? 'bg-emerald-600 text-white shadow-md font-bold'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            Pure Computers
-          </button>
-          <button
-            onClick={() => setActiveTab('portfolio')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'portfolio'
-                ? 'bg-emerald-600 text-white shadow-md font-bold'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            Portfolio / Works
-          </button>
-          <button
-            onClick={() => setActiveTab('music')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'music'
-                ? 'bg-red-600 text-white shadow-md font-bold'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            Music &amp; Podcasts
-          </button>
-          <button
-            onClick={() => setActiveTab('cases')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'cases'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            Case Studies
-          </button>
-          <button
-            onClick={() => setActiveTab('about')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'about'
-                ? 'bg-purple-600 text-white shadow-md font-bold'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            About Me
-          </button>
-          <button
-            onClick={() => setActiveTab('hire')}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-medium whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'hire'
-                ? 'bg-emerald-600 text-white shadow-md font-bold'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            Contact Me
-          </button>
-        </div>
-
-        {/* Right Tools & Actions Toolbar */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Hire Me Button (placed directly before CLI Terminal) */}
-          <button
-            type="button"
-            onClick={() => (onOpenHire ? onOpenHire('contract') : setActiveTab('hire'))}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl text-xs font-mono font-bold transition-all shadow-sm cursor-pointer ${
-              activeTab === 'hire'
-                ? 'bg-emerald-500 text-slate-950 border border-emerald-400 shadow-emerald-500/30'
-                : 'bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 text-white border border-emerald-400/40'
-            }`}
-            title="Hire Nathaniel Mina or Request a Custom Portfolio"
-          >
-            <Briefcase className="w-3.5 h-3.5 shrink-0" />
-            <span>Hire Me</span>
-          </button>
-
-          {/* CLI Terminal Button */}
-          <button
-            onClick={onOpenTerminal}
-            className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-800 hover:border-emerald-500/40 text-xs font-mono font-medium transition-all shadow-sm"
-            title="Open Terminal"
-          >
-            <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">CLI Terminal</span>
-          </button>
-
-          {/* QR Share Button */}
-          <button
-            onClick={onOpenQr}
-            className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-400 border border-slate-800 hover:border-sky-500/40 text-xs font-mono font-medium transition-all shadow-sm"
-            title="Share via QR Code"
-          >
-            <QrCode className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden sm:inline">QR Share</span>
-          </button>
-
-          {/* Themes Dropdown */}
-          <div className="relative" ref={themePickerRef}>
-            <button
-              type="button"
-              onClick={() => setShowThemePicker((prev) => !prev)}
-              aria-expanded={showThemePicker}
-              aria-haspopup="listbox"
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl border text-xs font-mono font-medium transition-all duration-300 cursor-pointer ${
-                currentTheme.isLight
-                  ? 'bg-[#e0e7f1] hover:bg-[#cbd5e1] text-slate-900 border-[#64748b]'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800'
-              } ${
-                isGlowing
-                  ? 'ring-2 ring-emerald-400 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.5)] scale-105'
-                  : ''
-              }`}
-              title={`Current theme: ${currentTheme.name} — Click to switch light or dark themes`}
-            >
-              {currentTheme.isLight ? (
-                <Sun className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              )}
-              <span>Themes</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 opacity-75 transition-transform duration-200 ${
-                  showThemePicker ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {showThemePicker && (
-              <div
-                role="listbox"
-                aria-label="Theme Selections"
-                className={`absolute right-0 mt-2 w-64 rounded-xl border p-2.5 shadow-2xl z-50 ${
-                  currentTheme.isLight
-                    ? 'border-[#64748b] bg-[#eef2f7] text-slate-900'
-                    : 'border-slate-700 bg-slate-900 text-slate-100'
-                }`}
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex flex-col gap-2">
+          {/* Row 1: Brand + Right Action Tools */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={onOpenGallery}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-gradient-to-tr from-emerald-500 to-sky-500 p-0.5 shadow-sm cursor-pointer group hover:scale-105 transition-transform relative shrink-0"
+                title={`View photo gallery (${profileData.galleryPhotos?.length || 0} photos)`}
               >
-                <div className="flex items-center justify-between px-2 py-1 border-b border-slate-800/30 mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider font-mono text-slate-400">
-                    Themes
-                  </span>
-                  <span className="text-[10px] font-mono text-emerald-500 font-semibold truncate max-w-[130px]">
-                    {currentTheme.name}
-                  </span>
-                </div>
-
-                {/* Light Mode Section */}
-                <div className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 text-amber-500 flex items-center gap-1.5">
-                  <Sun className="w-3 h-3" />
-                  <span>Light Mode</span>
-                </div>
-                <div className="space-y-1 mb-2">
-                  {jekyllThemes
-                    .filter((t) => t.isLight)
-                    .map((theme) => (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectTheme(theme);
-                          setShowThemePicker(false);
-                        }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center justify-between cursor-pointer ${
-                          currentTheme.id === theme.id
-                            ? currentTheme.isLight
-                              ? 'bg-emerald-600/15 text-emerald-800 font-semibold border border-emerald-700/40'
-                              : 'bg-slate-800 text-emerald-400 font-semibold border border-emerald-500/30'
-                            : currentTheme.isLight
-                            ? 'text-slate-800 hover:bg-slate-300/60'
-                            : 'text-slate-300 hover:bg-slate-800/60'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-3 h-3 rounded-full border border-slate-600/50 shrink-0"
-                            style={{ backgroundColor: theme.accentColor }}
-                          />
-                          <span className="truncate">{theme.name}</span>
-                        </div>
-                        {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      </button>
-                    ))}
-                </div>
-
-                {/* Dark Mode Section */}
-                <div className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 text-sky-400 flex items-center gap-1.5 border-t border-slate-800/30 pt-2">
-                  <Moon className="w-3 h-3" />
-                  <span>Dark Mode</span>
-                </div>
-                <div className="space-y-1">
-                  {jekyllThemes
-                    .filter((t) => !t.isLight)
-                    .map((theme) => (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectTheme(theme);
-                          setShowThemePicker(false);
-                        }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center justify-between cursor-pointer ${
-                          currentTheme.id === theme.id
-                            ? currentTheme.isLight
-                              ? 'bg-emerald-600/15 text-emerald-800 font-semibold border border-emerald-700/40'
-                              : 'bg-slate-800 text-emerald-400 font-semibold border border-emerald-500/30'
-                            : currentTheme.isLight
-                            ? 'text-slate-800 hover:bg-slate-300/60'
-                            : 'text-slate-300 hover:bg-slate-800/60'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0"
-                            style={{ backgroundColor: theme.accentColor }}
-                          />
-                          <span className="truncate">{theme.name}</span>
-                        </div>
-                        {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      </button>
-                    ))}
-                </div>
+                <img
+                  src={profileData.avatarUrl}
+                  alt={profileData.name}
+                  data-filename="MAIN.jpg"
+                  className="w-full h-full object-cover rounded-[6px]"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleImageError(e, 'MAIN.jpg')}
+                />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-xs sm:text-sm font-mono font-bold text-ink tracking-tight truncate">
+                  {profileData.name}
+                </h1>
+                <p className="text-[10px] sm:text-[11px] text-ink-muted font-mono truncate max-w-[180px] sm:max-w-sm">
+                  {profileData.title}
+                </p>
               </div>
-            )}
+            </div>
+
+            {/* Tightened Action Toolbar */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => (onOpenHire ? onOpenHire('contract') : setActiveTab('hire'))}
+                className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold transition-colors shadow-sm cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeTab === 'hire'
+                    ? 'bg-emerald-600 text-white border border-emerald-500'
+                    : 'bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 text-white border border-emerald-500/40'
+                }`}
+                title="Hire Nathaniel Mina or Request a Custom Portfolio"
+              >
+                <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                <span>Hire Me</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenTerminal}
+                className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-emerald-700 dark:text-emerald-400 border border-edge text-[11px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Open CLI Terminal"
+              >
+                <Terminal className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden lg:inline">CLI</span>
+              </button>
+
+              <PWAInstallButton />
+
+              <button
+                type="button"
+                onClick={onOpenQr}
+                className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-sky-700 dark:text-sky-400 border border-edge text-[11px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Share via QR Code"
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden lg:inline">QR</span>
+              </button>
+
+              {/* Themes Dropdown */}
+              <div className="relative" ref={themePickerRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowThemePicker((prev) => !prev)}
+                  aria-expanded={showThemePicker}
+                  aria-haspopup="listbox"
+                  className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-ink border border-edge-strong text-[11px] font-mono font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    isGlowing ? 'ring-2 ring-emerald-500/60 border-emerald-500' : ''
+                  }`}
+                  title={`Current theme: ${currentTheme.name} — Switch light or dark themes`}
+                >
+                  {currentTheme.isLight ? (
+                    <Sun className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  )}
+                  <span className="hidden sm:inline">Themes</span>
+                  <ChevronDown
+                    className={`w-3 h-3 opacity-75 transition-transform duration-200 ${
+                      showThemePicker ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {showThemePicker && (
+                  <div
+                    role="listbox"
+                    aria-label="Theme Selections"
+                    className="absolute right-0 mt-2 w-60 rounded-xl border border-edge-strong bg-surface-elevated text-ink p-2 shadow-2xl z-50"
+                  >
+                    <div className="flex items-center justify-between px-2 py-1 border-b border-edge mb-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider font-mono text-ink-muted">
+                        Themes
+                      </span>
+                      <span className="text-[10px] font-mono text-accent-ink font-semibold truncate max-w-[125px]">
+                        {currentTheme.name}
+                      </span>
+                    </div>
+
+                    <div className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                      <Sun className="w-3 h-3" />
+                      <span>Light Mode</span>
+                    </div>
+                    <div className="space-y-0.5 mb-1.5">
+                      {jekyllThemes
+                        .filter((t) => t.isLight)
+                        .map((theme) => (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectTheme(theme);
+                              setShowThemePicker(false);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors flex items-center justify-between cursor-pointer ${
+                              currentTheme.id === theme.id
+                                ? 'bg-accent-soft text-accent-ink font-semibold border border-edge-strong'
+                                : 'text-ink-body hover:bg-surface-hover border border-transparent'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-edge-strong shrink-0"
+                                style={{ backgroundColor: theme.accentColor }}
+                              />
+                              <span className="truncate">{theme.name}</span>
+                            </div>
+                            {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          </button>
+                        ))}
+                    </div>
+
+                    <div className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 text-sky-700 dark:text-sky-400 flex items-center gap-1.5 border-t border-edge pt-1.5">
+                      <Moon className="w-3 h-3" />
+                      <span>Dark Mode</span>
+                    </div>
+                    <div className="space-y-0.5">
+                      {jekyllThemes
+                        .filter((t) => !t.isLight)
+                        .map((theme) => (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectTheme(theme);
+                              setShowThemePicker(false);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors flex items-center justify-between cursor-pointer ${
+                              currentTheme.id === theme.id
+                                ? 'bg-accent-soft text-accent-ink font-semibold border border-edge-strong'
+                                : 'text-ink-body hover:bg-surface-hover border border-transparent'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-edge-strong shrink-0"
+                                style={{ backgroundColor: theme.accentColor }}
+                              />
+                              <span className="truncate">{theme.name}</span>
+                            </div>
+                            {currentTheme.id === theme.id && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportCvPdf}
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-surface-deep hover:bg-surface-hover text-ink border border-edge-strong text-[11px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Export Official CV (PDF format)"
+              >
+                {downloaded ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                )}
+                <span className="hidden md:inline">{downloaded ? 'Exported PDF' : 'Export CV'}</span>
+                <span className="md:hidden">{downloaded ? 'PDF' : 'CV'}</span>
+              </button>
+            </div>
           </div>
 
-          {/* Export CV */}
-          <button
-            onClick={handleExportCvPdf}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-mono font-medium transition-colors shrink-0"
-            title="Export Official CV (PDF format)"
+          {/* Row 2: Single-line horizontally scrollable tabs bar (all 8 tabs preserved) */}
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1 bg-surface-inset p-1 rounded-xl border border-edge overflow-x-auto no-scrollbar scroll-smooth"
           >
-            {downloaded ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <Download className="w-3.5 h-3.5 text-emerald-400" />
-            )}
-            <span className="hidden sm:inline">{downloaded ? 'Exported PDF' : 'Export CV (PDF)'}</span>
-            <span className="sm:hidden">{downloaded ? 'PDF' : 'CV (PDF)'}</span>
-          </button>
+            {NAV_TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-mono whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isActive
+                      ? tab.activeClass || 'bg-emerald-600 text-white shadow-sm font-semibold'
+                      : 'text-ink-muted hover:text-ink hover:bg-surface-hover font-medium'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
         </div>
-      </div>
       </header>
     </>
   );

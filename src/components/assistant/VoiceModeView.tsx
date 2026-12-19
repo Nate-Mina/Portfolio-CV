@@ -578,22 +578,22 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
   return (
     <div className="flex flex-col h-[520px] max-h-[80vh] p-4 justify-between gap-3">
       {/* Top Status & Mode Controls */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-2.5 gap-2">
+      <div className="flex items-center justify-between border-b border-edge pb-2.5 gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div
             className={`w-2.5 h-2.5 rounded-full shrink-0 ${
               isSpeaking
-                ? 'bg-purple-400 animate-pulse'
+                ? 'bg-purple-500'
                 : isLive && !isMuted
-                ? 'bg-emerald-400 animate-ping'
+                ? 'bg-emerald-500'
                 : isConnecting
-                ? 'bg-amber-400 animate-pulse'
+                ? 'bg-amber-500'
                 : connectionState === 'error'
                 ? 'bg-rose-500'
                 : 'bg-slate-500'
             }`}
           />
-          <span className="text-xs font-mono font-bold text-slate-200 truncate">
+          <span className="text-xs font-mono font-bold text-ink-body truncate">
             {isSpeaking
               ? 'Nate AI Speaking (Live Audio)...'
               : isConnecting
@@ -612,7 +612,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
           <button
             type="button"
             onClick={() => setShowContactRow((v) => !v)}
-            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-mono text-[10px] flex items-center gap-1 cursor-pointer"
+            className="px-2 py-1 rounded-lg bg-surface-deep hover:bg-surface-hover text-sky-800 dark:text-sky-300 font-mono text-[10px] flex items-center gap-1 cursor-pointer"
             title="Optional contact info so Nate knows who called"
           >
             <UserPlus className="w-3 h-3" />
@@ -625,7 +625,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
               void persistVoiceTranscript(true);
             }}
             disabled={isSavingLog || captions.filter((c) => c.id !== 'intro').length === 0}
-            className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-40"
             title="Save conversation transcript to Firebase and notify Nate"
           >
             <BookmarkCheck className="w-3 h-3" />
@@ -638,7 +638,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
               void persistVoiceTranscript(false);
               onSwitchToChat();
             }}
-            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-[11px] shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-surface-deep hover:bg-surface-hover text-ink-body font-mono text-[11px] shrink-0 cursor-pointer"
           >
             Text
           </button>
@@ -646,33 +646,33 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
       </div>
 
       {showContactRow && (
-        <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 grid grid-cols-3 gap-1.5">
+        <div className="p-2 rounded-xl bg-surface-inset border border-edge grid grid-cols-3 gap-1.5">
           <input
             type="text"
             value={visitorName}
             onChange={(e) => setVisitorName(e.target.value)}
             placeholder="Name (optional)"
-            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-100 outline-none focus:border-emerald-500"
+            className="px-2 py-1 rounded-lg bg-surface border border-edge-strong text-[10px] font-mono text-ink outline-none focus:border-emerald-500"
           />
           <input
             type="email"
             value={visitorEmail}
             onChange={(e) => setVisitorEmail(e.target.value)}
             placeholder="Email (optional)"
-            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-100 outline-none focus:border-emerald-500"
+            className="px-2 py-1 rounded-lg bg-surface border border-edge-strong text-[10px] font-mono text-ink outline-none focus:border-emerald-500"
           />
           <input
             type="tel"
             value={visitorPhone}
             onChange={(e) => setVisitorPhone(e.target.value)}
             placeholder="Phone (optional)"
-            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-100 outline-none focus:border-emerald-500"
+            className="px-2 py-1 rounded-lg bg-surface border border-edge-strong text-[10px] font-mono text-ink outline-none focus:border-emerald-500"
           />
         </div>
       )}
 
       {saveNotice && (
-        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 flex items-center gap-1.5">
+        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
           <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
           <span>{saveNotice}</span>
         </div>
@@ -692,7 +692,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
                     ? 'bg-gradient-to-t from-purple-600 to-sky-400'
                     : isLive && !isMuted
                     ? 'bg-gradient-to-t from-emerald-500 to-cyan-400'
-                    : 'bg-slate-800'
+                    : 'bg-surface-deep'
                 }`}
               />
             );
@@ -717,11 +717,11 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
                 disabled={isConnecting}
                 className={`px-4 py-2.5 rounded-xl font-mono text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer disabled:opacity-50 ${
                   isMuted
-                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30'
-                    : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/30'
+                    : 'bg-surface-deep border-edge-strong text-ink-body hover:bg-surface-hover'
                 }`}
               >
-                {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-emerald-400" />}
+                {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />}
                 <span>{isMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
               </button>
 
@@ -746,9 +746,9 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
               key={prompt}
               type="button"
               onClick={() => sendLiveText(prompt)}
-              className="px-2.5 py-1 rounded-lg bg-slate-950/90 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-emerald-300 shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-surface-inset hover:bg-surface-hover border border-edge text-[10px] font-mono text-emerald-800 dark:text-emerald-300 shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
             >
-              <Wrench className="w-3 h-3 text-emerald-400" />
+              <Wrench className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
               <span>{prompt}</span>
             </button>
           ))}
@@ -756,8 +756,8 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
       )}
 
       {micWarning && !errorMsg && (
-        <div className="px-2.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-300 flex items-center gap-2">
-          <MicOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <div className="px-2.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-800 dark:text-amber-300 flex items-center gap-2">
+          <MicOff className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
           <span className="leading-snug">{micWarning}</span>
         </div>
       )}
@@ -779,11 +779,11 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
       )}
 
       {/* Real-Time Captions Feed */}
-      <div className="flex-1 min-h-0 p-3 rounded-2xl bg-slate-950/85 border border-slate-800/80 overflow-y-auto space-y-2">
-        <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 font-bold flex items-center justify-between">
+      <div className="flex-1 min-h-0 p-3 rounded-2xl bg-surface-inset border border-edge overflow-y-auto space-y-2">
+        <div className="text-[10px] font-mono uppercase tracking-wider text-ink-subtle font-bold flex items-center justify-between">
           <span>Nate&apos;s AI Clone · Live Transcript</span>
           {isSpeaking && (
-            <span className="text-purple-400 flex items-center gap-1">
+            <span className="text-purple-700 dark:text-purple-400 flex items-center gap-1">
               <Volume2 className="w-3 h-3" /> Audio Output
             </span>
           )}
@@ -795,11 +795,11 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
               key={entry.id}
               className={`text-xs font-sans leading-relaxed rounded-xl px-3 py-2 ${
                 entry.role === 'user'
-                  ? 'bg-emerald-950/40 border border-emerald-500/20 text-emerald-200 ml-4'
-                  : 'bg-slate-900/90 border border-slate-800 text-slate-200 mr-4'
+                  ? 'bg-accent-soft border border-emerald-500/20 text-emerald-900 dark:text-emerald-200 ml-4'
+                  : 'bg-surface-elevated border border-edge text-ink-body mr-4'
               }`}
             >
-              <span className="text-[10px] font-mono uppercase font-bold block mb-0.5 text-slate-400">
+              <span className="text-[10px] font-mono uppercase font-bold block mb-0.5 text-ink-muted">
                 {entry.role === 'user' ? 'You' : "Nate's AI Clone"}
                 {entry.timestamp ? ` · ${entry.timestamp}` : ''}
               </span>
@@ -824,7 +824,7 @@ export const VoiceModeView: React.FC<VoiceModeViewProps> = ({
               }
             }}
             placeholder="Or type a message into the live voice session..."
-            className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-100 placeholder-slate-500 focus:border-emerald-500 outline-none"
+            className="flex-1 px-3 py-2 rounded-xl bg-surface-inset border border-edge text-xs font-mono text-ink placeholder-slate-500 focus:border-emerald-500 outline-none"
           />
           <button
             type="button"

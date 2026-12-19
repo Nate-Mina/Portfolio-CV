@@ -17,20 +17,47 @@ import { SocialSubscribeBanner } from './components/SocialSubscribeBanner';
 import { SocialFooter } from './components/SocialFooter';
 import { Play, Pause, Shuffle, LayoutGrid, List, Music, Sparkles, Disc, Heart, Share2, ExternalLink, Flame, Clock, Tv, FileText } from 'lucide-react';
 
-export default function App() {
-  // Dark Mode state with safe localStorage persistence
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+export interface MusicGalleryControlCommand {
+  action: 'toggle' | 'next' | 'prev' | 'stop';
+  nonce: number;
+}
+
+export interface MusicGalleryPlaybackSnapshot {
+  currentTrack: Track | null;
+  isPlaying: boolean;
+  hasInteracted: boolean;
+  playbackTime: number;
+  playbackDuration: number;
+}
+
+interface MusicGalleryAppProps {
+  externalIsDarkMode?: boolean;
+  isActiveTab?: boolean;
+  externalControl?: MusicGalleryControlCommand | null;
+  onPlaybackStateChange?: (snapshot: MusicGalleryPlaybackSnapshot) => void;
+}
+
+export default function App({
+  externalIsDarkMode,
+  isActiveTab = true,
+  externalControl,
+  onPlaybackStateChange,
+}: MusicGalleryAppProps = {}) {
+  // Dark Mode state with safe localStorage persistence (parent theme wins when provided)
+  const [internalDarkMode, setInternalDarkMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       try {
         const saved = window.localStorage?.getItem('dominnately_theme');
         if (saved) return saved === 'dark';
-      } catch (err) {
-        // Fallback for sandboxed iframes or restricted storage
+      } catch {
         return true;
       }
     }
-    return true; // Default to dark mode for rock/metal band aesthetic
+    return true;
   });
+  const isDarkMode = externalIsDarkMode !== undefined ? externalIsDarkMode : internalDarkMode;
+  const setIsDarkMode = setInternalDarkMode;
+  const [hasInteracted, setHasInteracted] = useState<boolean>(false);
 
   // Active Page State ('youtube' | 'suno')
   const [activePage, setActivePage] = useState<ActivePage>('youtube'); // Default to YouTube Audio Gallery first
@@ -93,19 +120,16 @@ export default function App() {
   const [detailedTrack, setDetailedTrack] = useState<Track | null>(null);
   const [lyricsTrack, setLyricsTrack] = useState<Track | null>(null);
 
-  // Persist dark mode setting safely
+  // Persist dark mode setting safely ONLY when standalone (not controlled by main portfolio theme)
   useEffect(() => {
+    if (externalIsDarkMode !== undefined) return;
     try {
-      window.localStorage?.setItem('dominnately_theme', isDarkMode ? 'dark' : 'light');
-    } catch (err) {
+      window.localStorage?.setItem('dominnately_theme', internalDarkMode ? 'dark' : 'light');
+    } catch {
       // Ignore storage errors in restricted contexts
     }
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDarkMode]);
+    document.documentElement.classList.toggle('dark', internalDarkMode);
+  }, [internalDarkMode, externalIsDarkMode]);
 
   // Suno Tracks converted to standard Track interface for AudioPlayer
   const sunoTracksAsStandard = useMemo(() => SUNO_TRACKS.map(sunoToTrack), []);
@@ -144,6 +168,7 @@ export default function App() {
 
   // Handle Play/Pause
   const handlePlayTrack = (track: Track) => {
+    setHasInteracted(true);
     if (currentTrack?.id === track.id) {
       setIsPlaying(!isPlaying);
     } else {
@@ -156,6 +181,7 @@ export default function App() {
 
   // Handle Play/Pause for Suno Tracks (seamlessly links to sticky AudioPlayer)
   const handlePlaySunoTrack = (sunoTrack: SunoTrack) => {
+    setHasInteracted(true);
     setCurrentSunoTrack(sunoTrack);
     const converted = sunoToTrack(sunoTrack);
     if (currentTrack?.id === converted.id) {
@@ -239,10 +265,78 @@ export default function App() {
     }
   };
 
+  // Emit playback state to parent persistent mini-player
+  useEffect(() => {
+    onPlaybackStateChange?.({
+      currentTrack,
+      isPlaying,
+      hasInteracted,
+      playbackTime,
+      playbackDuration,
+    });
+  }, [currentTrack, isPlaying, hasInteracted, playbackTime, playbackDuration, onPlaybackStateChange]);
+
+  // Execute external mini-player controls
+  useEffect(() => {
+    if (!externalControl) return;
+    const list = activePlaylistForAudioPlayer.length > 0 ? activePlaylistForAudioPlayer : TRACKS;
+    if (externalControl.action === 'toggle') {
+      setHasInteracted(true);
+      setIsPlaying((prev) => {
+        const next = !prev;
+        if (currentTrack?.isSuno) setIsSunoPlaying(next);
+        return next;
+      });
+    } else if (externalControl.action === 'stop') {
+      setIsPlaying(false);
+      setIsSunoPlaying(false);
+      setHasInteracted(false);
+    } else if (externalControl.action === 'next' && list.length > 0) {
+      setHasInteracted(true);
+      const idx = currentTrack ? list.findIndex((t) => t.id === currentTrack.id) : -1;
+      const nextTrack = list[(idx + 1) % list.length];
+      setCurrentTrack(nextTrack);
+      setIsPlaying(true);
+      setPlaybackTime(0);
+      setPlaybackDuration(nextTrack.durationSeconds || 0);
+      if (nextTrack.isSuno) {
+        const st = SUNO_TRACKS.find((s) => s.id === nextTrack.id);
+        if (st) {
+          setCurrentSunoTrack(st);
+          setIsSunoPlaying(true);
+        }
+      } else {
+        setIsSunoPlaying(false);
+      }
+    } else if (externalControl.action === 'prev' && list.length > 0) {
+      setHasInteracted(true);
+      const idx = currentTrack ? list.findIndex((t) => t.id === currentTrack.id) : 0;
+      const prevTrack = list[(idx - 1 + list.length) % list.length];
+      setCurrentTrack(prevTrack);
+      setIsPlaying(true);
+      setPlaybackTime(0);
+      setPlaybackDuration(prevTrack.durationSeconds || 0);
+      if (prevTrack.isSuno) {
+        const st = SUNO_TRACKS.find((s) => s.id === prevTrack.id);
+        if (st) {
+          setCurrentSunoTrack(st);
+          setIsSunoPlaying(true);
+        }
+      } else {
+        setIsSunoPlaying(false);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalControl?.nonce]);
+
   return (
     <div
       className={`min-h-screen font-outfit transition-colors duration-200 flex flex-col ${
-        isDarkMode ? 'bg-[#050505] text-white' : 'bg-neutral-50 text-neutral-900'
+        externalIsDarkMode !== undefined
+          ? 'bg-canvas text-ink'
+          : isDarkMode
+          ? 'bg-[#050505] text-white'
+          : 'bg-neutral-50 text-neutral-900'
       }`}
     >
       {/* Top Header with Band Name DomInNATEly & Dark Mode Toggle */}
@@ -1021,56 +1115,60 @@ export default function App() {
         <SocialFooter isDarkMode={isDarkMode} />
       </main>
 
-      {/* Interactive Sticky Audio Player */}
-      <AudioPlayer
-        currentTrack={currentTrack}
-        playlist={activePlaylistForAudioPlayer}
-        allPlaylists={{
-          youtube: filteredAndSortedTracks.length > 0 ? filteredAndSortedTracks : TRACKS,
-          suno: sunoTracksAsStandard,
-        }}
-        onSwitchPlaylist={(type) => {
-          setActivePage(type);
-          if (type === 'suno' && SUNO_TRACKS.length > 0) {
-            handlePlaySunoTrack(SUNO_TRACKS[0]);
-          } else if (type === 'youtube' && TRACKS.length > 0) {
-            handlePlayTrack(TRACKS[0]);
-          }
-        }}
-        currentPlaylistType={currentTrack?.isSuno ? 'suno' : 'youtube'}
-        onTrackChange={(track) => {
-          setCurrentTrack(track);
-          setIsPlaying(true);
-          setPlaybackTime(0);
-          setPlaybackDuration(track.durationSeconds || 0);
-          if (track.isSuno) {
-            const st = SUNO_TRACKS.find((s) => s.id === track.id);
-            if (st) {
-              setCurrentSunoTrack(st);
-              setIsSunoPlaying(true);
+      {/* Interactive Sticky Audio Player (kept mounted for uninterrupted cross-tab playback; hidden when viewing other tabs) */}
+      <div className={isActiveTab ? 'block' : 'hidden'}>
+        <AudioPlayer
+          currentTrack={currentTrack}
+          playlist={activePlaylistForAudioPlayer}
+          allPlaylists={{
+            youtube: filteredAndSortedTracks.length > 0 ? filteredAndSortedTracks : TRACKS,
+            suno: sunoTracksAsStandard,
+          }}
+          onSwitchPlaylist={(type) => {
+            setActivePage(type);
+            if (type === 'suno' && SUNO_TRACKS.length > 0) {
+              handlePlaySunoTrack(SUNO_TRACKS[0]);
+            } else if (type === 'youtube' && TRACKS.length > 0) {
+              handlePlayTrack(TRACKS[0]);
             }
-          } else {
-            setIsSunoPlaying(false);
-          }
-        }}
-        onOpenShare={(track) => setSharingTrack(track)}
-        onOpenLyrics={(track) => setLyricsTrack(track)}
-        disableInternalPlayback={isDesktopXL}
-        externalCurrentTime={playbackTime}
-        externalDuration={playbackDuration}
-        onSeekTo={handleSeekTo}
-        onVolumeChange={handleVolumeChange}
-        externalVolume={masterVolume}
-        externalIsMuted={isMasterMuted}
-        isDarkMode={isDarkMode}
-        isPlaying={isPlaying}
-        setIsPlaying={(playing) => {
-          setIsPlaying(playing);
-          if (currentTrack?.isSuno) {
-            setIsSunoPlaying(playing);
-          }
-        }}
-      />
+          }}
+          currentPlaylistType={currentTrack?.isSuno ? 'suno' : 'youtube'}
+          onTrackChange={(track) => {
+            setHasInteracted(true);
+            setCurrentTrack(track);
+            setIsPlaying(true);
+            setPlaybackTime(0);
+            setPlaybackDuration(track.durationSeconds || 0);
+            if (track.isSuno) {
+              const st = SUNO_TRACKS.find((s) => s.id === track.id);
+              if (st) {
+                setCurrentSunoTrack(st);
+                setIsSunoPlaying(true);
+              }
+            } else {
+              setIsSunoPlaying(false);
+            }
+          }}
+          onOpenShare={(track) => setSharingTrack(track)}
+          onOpenLyrics={(track) => setLyricsTrack(track)}
+          disableInternalPlayback={isDesktopXL}
+          externalCurrentTime={playbackTime}
+          externalDuration={playbackDuration}
+          onSeekTo={handleSeekTo}
+          onVolumeChange={handleVolumeChange}
+          externalVolume={masterVolume}
+          externalIsMuted={isMasterMuted}
+          isDarkMode={isDarkMode}
+          isPlaying={isPlaying}
+          setIsPlaying={(playing) => {
+            if (playing) setHasInteracted(true);
+            setIsPlaying(playing);
+            if (currentTrack?.isSuno) {
+              setIsSunoPlaying(playing);
+            }
+          }}
+        />
+      </div>
 
       {/* Social Media Sharing Modal for Every Song */}
       <ShareModal
