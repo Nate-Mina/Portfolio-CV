@@ -1197,16 +1197,27 @@ wss.on('connection', (clientWs: WebSocket) => {
   });
 });
 
-// Upgrade WebSocket connections on /api/assistant/live
+// Upgrade WebSocket connections on /api/assistant/live (and allow Vite HMR in dev)
 server.on('upgrade', (request, socket, head) => {
   const pathname = request.url?.split('?')[0];
   if (pathname === '/api/assistant/live') {
     wss.handleUpgrade(request, socket, head, (ws) => {
       wss.emit('connection', ws, request);
     });
-  } else {
-    socket.destroy();
+    return;
   }
+
+  const protocol = request.headers['sec-websocket-protocol'];
+  const isViteHmr =
+    process.env.NODE_ENV !== 'production' &&
+    (protocol === 'vite-hmr' || protocol === 'vite-ping');
+
+  if (isViteHmr) {
+    // Let Vite's middleware HMR upgrade listener handle this connection
+    return;
+  }
+
+  socket.destroy();
 });
 
 // Return JSON 404 for unknown /api/* endpoints instead of falling through to SPA HTML
@@ -1219,7 +1230,12 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: { server },
+        watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -8,6 +8,7 @@ import {
   Layers,
   Sigma,
   TrendingUp,
+  Github,
 } from 'lucide-react';
 import { JekyllTheme, PortfolioTabId } from '../types';
 import { profileData } from '../data/profileData';
@@ -20,7 +21,14 @@ interface CaseStudiesPageProps {
 
 const CASE_STUDY_DEEP_NOTES: Record<
   string,
-  { problem: string; approach: string; deliverable: string; liveHref?: string }
+  {
+    problem: string;
+    approach: string;
+    deliverable: string;
+    badge?: string;
+    liveHref?: string;
+    repoHref?: string;
+  }
 > = {
   'pull-house-heat-to-pool': {
     problem:
@@ -29,7 +37,9 @@ const CASE_STUDY_DEEP_NOTES: Record<
       'Modeled a titanium shell-and-tube sub-ambient heat recovery loop using LMTD and Fourier conduction equations to transfer waste condenser heat into pool circulation water.',
     deliverable:
       'ThermalCore v5.0 interactive pad schematic, ROI calculator, and live COP curve comparison suite.',
+    badge: 'Thermal Core',
     liveHref: './pull-house-heat-to-pool.html',
+    repoHref: 'https://github.com/Nate-Mina/HOUSE-to-POOL-heat',
   },
   'vitalstats-clinical-portal': {
     problem:
@@ -38,6 +48,7 @@ const CASE_STUDY_DEEP_NOTES: Record<
       'Normalized 15+ clinical compounds against randomized outcome rankings (SUCRA), contraindication flags, and demographic motivation cohorts.',
     deliverable:
       'VitalStats v4.2 interactive assessment wizard and searchable evidence matrix.',
+    badge: 'Clinical Portal',
     liveHref: './supplement_portal.html',
   },
   'mfg-optimization': {
@@ -47,6 +58,7 @@ const CASE_STUDY_DEEP_NOTES: Record<
       'Executed formal 5 Whys root-cause analysis and end-to-end value-stream process mapping to isolate mechanical and logistical constraints.',
     deliverable:
       'Standardized station handoff playbook and bottleneck elimination schedule.',
+    badge: 'Industrial',
   },
   'dl-workstation': {
     problem:
@@ -55,6 +67,8 @@ const CASE_STUDY_DEEP_NOTES: Record<
       'Designed a custom liquid-cooled thermal dissipation architecture with balanced radiator headroom, calibrated fan/pump curves, and continuous burn-in validation.',
     deliverable:
       'Multi-GPU liquid-cooled compute node delivering stable 24-hour training cycles.',
+    badge: 'Hardware',
+    liveHref: 'https://www.PureComp.Net',
   },
   'ai-ingest-pipeline': {
     problem:
@@ -63,6 +77,40 @@ const CASE_STUDY_DEEP_NOTES: Record<
       'Paired LLM-based classification with deterministic Microsoft Power Automate hooks to route, tag, and log tickets automatically.',
     deliverable:
       'Production automated intake pipeline handling 85% of ticket categorization.',
+    badge: 'Automation',
+  },
+  'dominnately-health': {
+    problem:
+      'Clinical evidence on male endocrine health, erectile dysfunction mechanisms, hypertrophy protocols, and supplement interactions is fragmented across dense studies.',
+    approach:
+      'Synthesized peer-reviewed physiological mechanisms and safety checks into a structured, responsive clinical health informatics web portal.',
+    deliverable:
+      'Live Dom-I-Nately Health web portal with interactive module navigation.',
+    badge: 'Health Portal',
+    liveHref: 'https://nate-mina.github.io/Health/',
+    repoHref: 'https://github.com/Nate-Mina/Health',
+  },
+  'polymath-codex-suite': {
+    problem:
+      'Polymathy is frequently conflated with shallow dabbling, obscuring true statistical rarity and the historical exclusion of underrepresented polymaths.',
+    approach:
+      'Combined an interactive probability rarity simulator (Polymath-Odds) with a calibrated 20-discipline university assessment framework.',
+    deliverable:
+      'The Polymath Codex interactive simulator and multi-discipline assessment suite.',
+    badge: 'Polymath Codex',
+    liveHref: 'https://nate-mina.github.io/Polymath-Odds/',
+    repoHref: 'https://github.com/Nate-Mina/Polymath-Odds',
+  },
+  'portfolio-cv-platform': {
+    problem:
+      'Traditional static resumes fail to demonstrate live engineering capabilities, real-time AI diagnostics, and frictionless client scheduling in one place.',
+    approach:
+      'Engineered an installable React 19 + Express PWA featuring 8 light/dark themes, Gemini Live voice/chat troubleshooting, and direct Google Workspace sync.',
+    deliverable:
+      'Full-stack Portfolio Hub, Pure Computers intake desk, and Owner CRM Inbox.',
+    badge: 'Flagship Hub',
+    liveHref: 'https://nate-mina.github.io/Portfolio-CV/',
+    repoHref: 'https://github.com/Nate-Mina/Portfolio-CV',
   },
 };
 
@@ -170,10 +218,18 @@ export const CaseStudiesPage: React.FC<CaseStudiesPageProps> = ({
                   <div className="space-y-1.5 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-ink-subtle">
                       <span className="tabular-nums font-semibold text-accent-ink">
-                        0{index + 1}
+                        {String(index + 1).padStart(2, '0')}
                       </span>
                       <span>/</span>
                       <span className="text-ink-muted">{cs.category}</span>
+                      {deep?.badge && (
+                        <>
+                          <span>&bull;</span>
+                          <span className="text-sky-700 dark:text-sky-400 font-semibold">
+                            {deep.badge}
+                          </span>
+                        </>
+                      )}
                     </div>
                     <h2 className="text-lg sm:text-xl font-mono font-bold text-ink tracking-tight">
                       {cs.title}
@@ -207,7 +263,18 @@ export const CaseStudiesPage: React.FC<CaseStudiesPageProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {deep?.repoHref && (
+                      <a
+                        href={deep.repoHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-surface-inset hover:bg-surface-hover border border-edge text-ink text-xs font-mono font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Github className="w-3.5 h-3.5 text-ink-muted" />
+                        <span>Repo</span>
+                      </a>
+                    )}
                     {deep?.liveHref && (
                       <a
                         href={deep.liveHref}
@@ -215,7 +282,7 @@ export const CaseStudiesPage: React.FC<CaseStudiesPageProps> = ({
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 rounded-lg bg-surface-inset hover:bg-surface-hover border border-edge text-ink text-xs font-mono font-semibold inline-flex items-center gap-1.5 transition-colors"
                       >
-                        <span>Open Tool</span>
+                        <span>Open Live</span>
                         <ExternalLink className="w-3.5 h-3.5 text-accent-ink" />
                       </a>
                     )}

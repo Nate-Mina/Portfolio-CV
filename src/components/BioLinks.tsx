@@ -138,6 +138,8 @@ export const BioLinks: React.FC<BioLinksProps> = ({
       'polymath-portal': 'bg-emerald-500/15 border-emerald-600/35 text-emerald-800 dark:text-emerald-400',
       'pull-house-heat-to-pool': 'bg-cyan-500/15 border-cyan-600/35 text-cyan-800 dark:text-cyan-400',
       'vitalstats-portal': 'bg-teal-500/15 border-teal-600/35 text-teal-800 dark:text-teal-400',
+      'dominnately-health': 'bg-rose-500/15 border-rose-600/35 text-rose-700 dark:text-rose-400',
+      'polymath-odds': 'bg-amber-500/15 border-amber-600/35 text-amber-800 dark:text-amber-300',
     };
 
     const boxClass =
