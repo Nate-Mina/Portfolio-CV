@@ -2,12 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { isSafeYouTubeOrigin } from '../utils/urlSafety';
 
 // Guard against third-party cross-origin script errors (e.g. YouTube iframe postMessage or media autoplay restrictions)
 if (typeof window !== 'undefined') {
   window.addEventListener('error', (event) => {
     // Suppress cross-origin script errors or empty errors that originate from external scripts
-    if (!event.message || event.message === 'Script error.' || (event.filename && (event.filename.includes('youtube.com') || event.filename.includes('suno.ai')))) {
+    if (!event.message || event.message === 'Script error.' || (event.filename && (isSafeYouTubeOrigin(event.filename) || event.filename.includes('suno.ai')))) {
       event.preventDefault();
       return true;
     }
