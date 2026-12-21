@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileSpreadsheet, X, Send, ShieldCheck, Calendar, Clock } from 'lucide-react';
 import { JekyllTheme } from '../types';
+import { isSafeGoogleFormUrl } from '../utils/urlSafety';
 
 export interface GoogleFormModalSubmission {
   name: string;
@@ -94,7 +95,7 @@ export const GoogleFormModal: React.FC<GoogleFormModalProps> = ({
             </button>
           </div>
 
-          {formResponderUri && (
+          {formResponderUri && isSafeGoogleFormUrl(formResponderUri) && (
             <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs font-mono text-purple-700 dark:text-purple-300 flex items-center justify-between gap-2">
               <span>Linked Google Form Active</span>
               <a
