@@ -31,7 +31,6 @@ import {
 import { useToast } from '../context/ToastContext';
 import { WorkspaceConfirmModal } from './WorkspaceConfirmModal';
 import { MeetChatReachCard } from './MeetChatReachCard';
-import { isSafeGoogleFormUrl } from '../utils/urlSafety';
 
 export type ContactHubIntent =
   | 'tech_support'
@@ -392,7 +391,7 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
                   <span>Open Service Form Modal</span>
                 </button>
               )}
-              {linkedFormUrl && isSafeGoogleFormUrl(linkedFormUrl) && (
+              {linkedFormUrl && (
                 <a
                   href={linkedFormUrl}
                   target="_blank"

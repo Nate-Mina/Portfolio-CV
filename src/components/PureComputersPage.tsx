@@ -48,7 +48,6 @@ import {
   GoogleFormResponseSummary,
   WorkspaceExecutionReport,
 } from '../services/googleWorkspace';
-import { isSafeGoogleFormUrl } from '../utils/urlSafety';
 import { User } from 'firebase/auth';
 import { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { useToast } from '../context/ToastContext';
@@ -657,7 +656,7 @@ export const PureComputersPage: React.FC<PureComputersPageProps> = ({ currentThe
         )}
       </div>
 
-      {(formConfig?.responderUri || defaultReadyFormUrl) && isSafeGoogleFormUrl(formConfig?.responderUri || defaultReadyFormUrl) && (
+      {(formConfig?.responderUri || defaultReadyFormUrl) && (
         <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-xs font-mono flex flex-wrap items-center justify-between gap-2">
           <span>
             Connected Google Form: <strong>{formConfig?.title || 'Pure Computers Ready Service Form'}</strong>

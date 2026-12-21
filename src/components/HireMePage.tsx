@@ -39,7 +39,6 @@ import {
   GoogleTaskItem,
   GoogleFormResponseSummary,
 } from '../services/googleWorkspace';
-import { isSafeGoogleFormUrl } from '../utils/urlSafety';
 import {
   fetchFormConfig,
   fetchUserHireInquiriesPage,
@@ -453,7 +452,7 @@ export const HireMePage: React.FC<HireMePageProps> = ({
             </div>
           )}
 
-          {(formConfig?.responderUri || defaultReadyFormUrl) && isSafeGoogleFormUrl(formConfig?.responderUri || defaultReadyFormUrl) && (
+          {(formConfig?.responderUri || defaultReadyFormUrl) && (
             <div className="px-3.5 py-2 rounded-xl bg-purple-500/10 border border-purple-500/25 text-xs font-mono text-purple-900 dark:text-purple-200 flex flex-wrap items-center justify-between gap-2">
               <span>
                 Connected Google Form: <strong>{formConfig?.title || 'Hire Me / Contact Me Form'}</strong>

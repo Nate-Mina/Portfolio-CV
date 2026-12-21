@@ -16,7 +16,6 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.disable('x-powered-by');
-const spaRateLimitState = new Map<string, { count: number; resetAt: number }>();
 const server = http.createServer(app);
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
@@ -136,19 +135,10 @@ app.post('/api/assistant/tts', async (req: Request, res: Response) => {
     }
 
     // Clean text to avoid reading out markdown asterisks or links
-    const withoutMarkdown = text.replace(/[*_#`~\[\]]/g, '');
-    let cleanText = '';
-    for (let index = 0; index < withoutMarkdown.length && cleanText.length < 1000;) {
-      if (withoutMarkdown.startsWith('(http', index)) {
-        const closingIndex = withoutMarkdown.indexOf(')', index + 5);
-        if (closingIndex !== -1) {
-          index = closingIndex + 1;
-          continue;
-        }
-      }
-      cleanText += withoutMarkdown[index];
-      index += 1;
-    }
+    const cleanText = text
+      .replace(/[*_#`~\[\]]/g, '')
+      .replace(/\(http[^)]+\)/g, '')
+      .slice(0, 1000);
 
     const ttsPromise = ai.models.generateContent({
       model: 'gemini-3.8-flash-lite-tts',
@@ -672,25 +662,13 @@ app.post('/api/hire-inquiry', async (req: Request, res: Response) => {
 function normalizeGoogleFormResponderUrl(rawUrlOrId: string): string | null {
   const trimmed = rawUrlOrId.trim();
   if (!trimmed) return null;
+  if (trimmed.startsWith('https://docs.google.com/forms/') || trimmed.startsWith('https://forms.gle/')) {
+    return trimmed.replace(/\/edit(\?.*)?$/, '/viewform').replace(/\/formResponse(\?.*)?$/, '/viewform');
+  }
   if (/^[a-zA-Z0-9_-]{12,}$/.test(trimmed)) {
     return `https://docs.google.com/forms/d/${trimmed}/viewform`;
   }
-
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !url.pathname.startsWith('/forms/')) {
-      return null;
-    }
-    if (url.pathname.endsWith('/edit') || url.pathname.endsWith('/formResponse')) {
-      url.pathname = url.pathname.slice(0, url.pathname.lastIndexOf('/')) + '/viewform';
-    } else if (!url.pathname.endsWith('/viewform')) {
-      return null;
-    }
-    url.search = '';
-    return url.toString();
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 app.post('/api/forms/submit-entry', async (req: Request, res: Response) => {
@@ -707,7 +685,7 @@ app.post('/api/forms/submit-entry', async (req: Request, res: Response) => {
 
     // Fetch public viewform HTML to discover entry.<id> fields
     const htmlRes = await fetch(targetViewUrl, {
-      redirect: 'manual',
+      redirect: 'follow',
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; PureComputersWorkspaceSync/1.0)',
         Accept: 'text/html',
@@ -723,7 +701,7 @@ app.post('/api/forms/submit-entry', async (req: Request, res: Response) => {
       return;
     }
 
-    const finalViewUrl = normalizeGoogleFormResponderUrl(htmlRes.url || targetViewUrl) || targetViewUrl;
+    const finalViewUrl = htmlRes.url || targetViewUrl;
     const html = await htmlRes.text();
 
     // Parse FB_PUBLIC_LOAD_DATA_ array safely using bracket depth matching
@@ -792,23 +770,7 @@ app.post('/api/forms/submit-entry', async (req: Request, res: Response) => {
       }
     }
 
-    let formResponseUrl = finalViewUrl;
-    try {
-      const responseUrl = new URL(finalViewUrl);
-      if (responseUrl.protocol !== 'https:' || responseUrl.hostname !== 'docs.google.com' || !responseUrl.pathname.startsWith('/forms/')) {
-        throw new Error('Invalid Google Form response URL');
-      }
-      if (responseUrl.pathname.endsWith('/viewform')) {
-        responseUrl.pathname = responseUrl.pathname.slice(0, -'/viewform'.length) + '/formResponse';
-      } else if (!responseUrl.pathname.endsWith('/formResponse')) {
-        throw new Error('Invalid Google Form response path');
-      }
-      responseUrl.search = '';
-      formResponseUrl = responseUrl.toString();
-    } catch {
-      res.status(400).json({ submitted: false, error: 'Google Form response URL is invalid.' });
-      return;
-    }
+    const formResponseUrl = finalViewUrl.replace(/\/viewform(\?.*)?$/i, '/formResponse');
     const bodyParams = new URLSearchParams();
 
     // Map question titles intelligently to normalized answers
@@ -1298,20 +1260,6 @@ async function startServer() {
       })
     );
     app.get('*', (_req: Request, res: Response) => {
-      const ip = _req.ip || 'unknown';
-      const now = Date.now();
-      const key = ip;
-      const windowMs = 15 * 60 * 1000;
-      const entry = spaRateLimitState.get(key);
-      if (!entry || entry.resetAt <= now) {
-        spaRateLimitState.set(key, { count: 1, resetAt: now + windowMs });
-      } else {
-        entry.count += 1;
-        if (entry.count > 100) {
-          res.status(429).setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000))).send('Too many requests');
-          return;
-        }
-      }
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.resolve(distPath, 'index.html'));
     });

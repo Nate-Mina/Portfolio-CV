@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { isSafeGithubPagesUrl, isSafeGithubUrl } from '../utils/urlSafety';
 import {
   ExternalLink,
   Sparkles,
@@ -320,7 +319,7 @@ function canPreviewProject(project: PortfolioProject): boolean {
     project.category === 'aistudio' ||
     project.url.endsWith('.html') ||
     project.id === 'vitalstats-clinical-portal' ||
-    isSafeGithubPagesUrl(project.url)
+    project.url.includes('github.io')
   );
 }
 
@@ -574,7 +573,7 @@ export const PortfolioWorksPage: React.FC<PortfolioWorksPageProps> = ({ currentT
                     rel="noopener noreferrer"
                     className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors"
                   >
-                    {isSafeGithubUrl(project.url) ? (
+                    {project.url.includes('github.com') ? (
                       <>
                         <Github className="w-3.5 h-3.5" />
                         <span>GitHub</span>

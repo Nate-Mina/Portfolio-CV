@@ -407,7 +407,7 @@
       "properties": {
         "recipientEmail": {
           "type": "string",
-          "enum": ["furtheraptitudes@gmail.com", "natemina@gmail.com", "dominnately@gmail.com"],
+          "enum": ["furtheraptitudes@gmail.com", "natemina@gmail.com"],
           "maxLength": 150
         },
         "sourceCollection": {
