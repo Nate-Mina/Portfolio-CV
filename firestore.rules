@@ -36,7 +36,7 @@ service cloud.firestore {
     function isSiteOwner() {
       return isVerifiedUser()
         && request.auth.token.email is string
-        && request.auth.token.email.lower() in ['furtheraptitudes@gmail.com', 'natemina@gmail.com'];
+        && request.auth.token.email.lower() in ['furtheraptitudes@gmail.com', 'natemina@gmail.com', 'dominnately@gmail.com'];
     }
 
     function isValidString(val, minLen, maxLen) {
@@ -350,7 +350,7 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.recipientEmail in ['furtheraptitudes@gmail.com', 'natemina@gmail.com']
+        && data.recipientEmail in ['furtheraptitudes@gmail.com', 'natemina@gmail.com', 'dominnately@gmail.com']
         && data.sourceCollection in ['consultations', 'hireInquiries', 'guestSubmissions', 'voiceSessions']
         && isValidId(data.sourceDocId)
         && data.sourceType in ['pure_computers', 'hire_me', 'ai_voice', 'meet_chat']

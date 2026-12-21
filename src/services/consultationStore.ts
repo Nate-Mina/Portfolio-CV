@@ -30,7 +30,11 @@ const configuredDbId =
 export const db = getFirestore(app, configuredDbId);
 export const auth = getAuth(app);
 
-export const SITE_OWNER_EMAILS = ['furtheraptitudes@gmail.com', 'natemina@gmail.com'] as const;
+export const SITE_OWNER_EMAILS = [
+  'furtheraptitudes@gmail.com',
+  'natemina@gmail.com',
+  'dominnately@gmail.com',
+] as const;
 export const PRIMARY_OWNER_INBOX = 'furtheraptitudes@gmail.com';
 
 export function isSiteOwnerEmail(email?: string | null): boolean {
@@ -231,7 +235,7 @@ export type LeadStatus = 'New' | 'Contacted' | 'Scheduled' | 'Closed';
 
 export interface OwnerNotificationRecord {
   id?: string;
-  recipientEmail: 'furtheraptitudes@gmail.com' | 'natemina@gmail.com';
+  recipientEmail: 'furtheraptitudes@gmail.com' | 'natemina@gmail.com' | 'dominnately@gmail.com';
   sourceCollection: 'consultations' | 'hireInquiries' | 'guestSubmissions' | 'voiceSessions';
   sourceDocId: string;
   sourceType: 'pure_computers' | 'hire_me' | 'ai_voice' | 'meet_chat';
@@ -365,15 +369,22 @@ export const submitConsultationBatch = async (
   const notifRef = doc(collection(db, 'ownerNotifications'));
   const batch = writeBatch(db);
 
+  const cleanUserEmail = clampStr(req.userEmail, 150);
+  const safeUserEmail = cleanUserEmail.length >= 3 ? cleanUserEmail : 'no-email@visitor.local';
+  const cleanUserName = clampStr(req.userName, 150) || 'Visitor';
+  const cleanPhone = clampStr(req.phone, 50);
+  const safePhone = cleanPhone.length >= 3 ? cleanPhone : 'Not provided';
+  const cleanPreferredDateTime = clampStr(req.preferredDateTime, 64);
+
   const ticketPayload: Record<string, unknown> = {
     userId,
-    userEmail: clampStr(req.userEmail, 150) || 'no-email@visitor.local',
-    userName: clampStr(req.userName, 150) || 'Visitor',
+    userEmail: safeUserEmail,
+    userName: cleanUserName,
     serviceCategory,
     remoteOnly: Boolean(req.remoteOnly),
     details: clampStr(req.details, 4000),
-    phone: clampStr(req.phone, 50) || 'Not provided',
-    status: req.preferredDateTime ? 'Scheduled' : 'Pending Review',
+    phone: safePhone,
+    status: cleanPreferredDateTime ? 'Scheduled' : 'Pending Review',
     googleFormSubmitted: Boolean(req.googleFormSubmitted),
     gmailAlertSent: Boolean(req.gmailAlertSent),
     googleTaskCreated: Boolean(req.googleTaskCreated),
@@ -382,8 +393,8 @@ export const submitConsultationBatch = async (
     createdAt: serverTimestamp(),
   };
 
-  if (req.preferredDateTime) {
-    ticketPayload.preferredDateTime = clampStr(req.preferredDateTime, 64);
+  if (cleanPreferredDateTime) {
+    ticketPayload.preferredDateTime = cleanPreferredDateTime;
   }
   if (req.calendarEventLink) {
     ticketPayload.calendarEventLink = clampStr(req.calendarEventLink, 512);
@@ -396,15 +407,16 @@ export const submitConsultationBatch = async (
     sourceCollection: 'consultations',
     sourceDocId: ticketRef.id,
     sourceType: notifMeta?.sourceType || 'pure_computers',
-    title: clampStr(notifMeta?.title || `New Pure Computers Request (${serviceCategory})`, 200),
+    title:
+      clampStr(notifMeta?.title, 200) ||
+      clampStr(`New Pure Computers Request (${serviceCategory})`, 200),
     summary: clampStr(notifMeta?.summary || req.details || 'Service inquiry', 1000),
-    visitorName: clampStr(req.userName, 150) || 'Visitor',
-    visitorEmail: clampStr(req.userEmail, 150),
-    visitorPhone: clampStr(req.phone, 50) || 'Not provided',
-    suggestedTaskTitle: clampStr(
-      notifMeta?.suggestedTaskTitle || `Reply to ${req.userName} — Pure Computers`,
-      220
-    ),
+    visitorName: cleanUserName,
+    visitorEmail: safeUserEmail,
+    visitorPhone: safePhone,
+    suggestedTaskTitle:
+      clampStr(notifMeta?.suggestedTaskTitle, 220) ||
+      clampStr(`Reply to ${cleanUserName} — Pure Computers`, 220),
     needsGoogleTask: true,
     taskSynced: Boolean(req.googleTaskCreated || notifMeta?.googleTaskId),
     webhookDispatched: Boolean(notifMeta?.webhookDispatched),
@@ -412,8 +424,9 @@ export const submitConsultationBatch = async (
     createdByUid: userId,
     createdAt: serverTimestamp(),
   };
-  if (notifMeta?.googleTaskId) {
-    notifPayload.googleTaskId = clampStr(notifMeta.googleTaskId, 128);
+  const cleanTaskId = clampStr(notifMeta?.googleTaskId, 128);
+  if (cleanTaskId) {
+    notifPayload.googleTaskId = cleanTaskId;
   }
 
   batch.set(notifRef, notifPayload);
@@ -445,14 +458,20 @@ export const submitHireInquiryBatch = async (
   const notifRef = doc(collection(db, 'ownerNotifications'));
   const batch = writeBatch(db);
 
+  const cleanName = clampStr(req.name, 150) || 'Visitor';
+  const cleanEmail = clampStr(req.email, 150);
+  const safeEmail = cleanEmail.length >= 3 ? cleanEmail : 'no-email@visitor.local';
+  const cleanLocation = clampStr(req.location, 150) || 'Unspecified';
+  const cleanPreferredDateTime = clampStr(req.preferredDateTime, 64);
+
   const payload: Record<string, unknown> = {
     userId,
-    name: clampStr(req.name, 150) || 'Visitor',
-    email: clampStr(req.email, 150) || 'no-email@visitor.local',
-    location: clampStr(req.location, 150) || 'Unspecified',
+    name: cleanName,
+    email: safeEmail,
+    location: cleanLocation,
     inquiryType,
     message: clampStr(req.message, 4000),
-    status: req.preferredDateTime ? 'Scheduled' : 'New',
+    status: cleanPreferredDateTime ? 'Scheduled' : 'New',
     googleFormSubmitted: Boolean(req.googleFormSubmitted),
     gmailAlertSent: Boolean(req.gmailAlertSent),
     googleTaskCreated: Boolean(req.googleTaskCreated),
@@ -464,7 +483,7 @@ export const submitHireInquiryBatch = async (
   if (req.phone) payload.phone = clampStr(req.phone, 50);
   if (req.organization) payload.organization = clampStr(req.organization, 150);
   if (req.budgetOrTimeline) payload.budgetOrTimeline = clampStr(req.budgetOrTimeline, 150);
-  if (req.preferredDateTime) payload.preferredDateTime = clampStr(req.preferredDateTime, 64);
+  if (cleanPreferredDateTime) payload.preferredDateTime = cleanPreferredDateTime;
   if (req.calendarEventLink) payload.calendarEventLink = clampStr(req.calendarEventLink, 512);
 
   batch.set(inquiryRef, payload);
@@ -474,15 +493,16 @@ export const submitHireInquiryBatch = async (
     sourceCollection: 'hireInquiries',
     sourceDocId: inquiryRef.id,
     sourceType: notifMeta?.sourceType || 'hire_me',
-    title: clampStr(notifMeta?.title || `New Contact / Hire Inquiry (${inquiryType})`, 200),
+    title:
+      clampStr(notifMeta?.title, 200) ||
+      clampStr(`New Contact / Hire Inquiry (${inquiryType})`, 200),
     summary: clampStr(notifMeta?.summary || req.message || 'Hire / Contact inquiry', 1000),
-    visitorName: clampStr(req.name, 150) || 'Visitor',
-    visitorEmail: clampStr(req.email, 150),
+    visitorName: cleanName,
+    visitorEmail: safeEmail,
     visitorPhone: clampStr(req.phone || '', 50),
-    suggestedTaskTitle: clampStr(
-      notifMeta?.suggestedTaskTitle || `Reply to ${req.name} — Hire / Contact Me`,
-      220
-    ),
+    suggestedTaskTitle:
+      clampStr(notifMeta?.suggestedTaskTitle, 220) ||
+      clampStr(`Reply to ${cleanName} — Hire / Contact Me`, 220),
     needsGoogleTask: true,
     taskSynced: Boolean(req.googleTaskCreated || notifMeta?.googleTaskId),
     webhookDispatched: Boolean(notifMeta?.webhookDispatched),
@@ -490,8 +510,9 @@ export const submitHireInquiryBatch = async (
     createdByUid: userId,
     createdAt: serverTimestamp(),
   };
-  if (notifMeta?.googleTaskId) {
-    notifPayload.googleTaskId = clampStr(notifMeta.googleTaskId, 128);
+  const cleanTaskId = clampStr(notifMeta?.googleTaskId, 128);
+  if (cleanTaskId) {
+    notifPayload.googleTaskId = cleanTaskId;
   }
 
   batch.set(notifRef, notifPayload);
@@ -524,28 +545,42 @@ export const submitGuestIntakeBatch = async (
       ? req.scope
       : 'pure_computers';
 
+  const cleanName = clampStr(req.name, 150) || 'Guest Visitor';
+  const cleanEmail = clampStr(req.email, 150);
+  const safeEmail = cleanEmail.length >= 3 ? cleanEmail : 'guest@visitor.local';
+  const cleanCategory = clampStr(req.category, 64) || 'general';
+  const cleanCategoryLabel = clampStr(req.categoryLabel, 150) || 'General Inquiry';
+  const cleanPreferredDateTime = clampStr(req.preferredDateTime, 64);
+
   const guestPayload: Record<string, unknown> = {
     scope,
-    name: clampStr(req.name, 150) || 'Guest Visitor',
-    email: clampStr(req.email, 150) || 'guest@visitor.local',
-    category: clampStr(req.category, 64) || 'general',
-    categoryLabel: clampStr(req.categoryLabel, 150) || 'General Inquiry',
+    name: cleanName,
+    email: safeEmail,
+    category: cleanCategory,
+    categoryLabel: cleanCategoryLabel,
     remoteOnly: Boolean(req.remoteOnly),
     details: clampStr(req.details, 4000),
-    status: req.preferredDateTime ? 'Scheduled' : 'Pending Review',
+    status: cleanPreferredDateTime ? 'Scheduled' : 'Pending Review',
     googleFormSubmitted: Boolean(req.googleFormSubmitted),
     webhookNotified: Boolean(req.webhookNotified ?? notifMeta?.webhookDispatched),
     ownerTaskSynced: Boolean(req.ownerTaskSynced),
     createdAt: serverTimestamp(),
   };
 
-  if (req.phone) guestPayload.phone = clampStr(req.phone, 50);
-  if (req.location) guestPayload.location = clampStr(req.location, 150);
-  if (req.organization) guestPayload.organization = clampStr(req.organization, 150);
-  if (req.budgetOrTimeline) guestPayload.budgetOrTimeline = clampStr(req.budgetOrTimeline, 150);
-  if (req.preferredDateTime) guestPayload.preferredDateTime = clampStr(req.preferredDateTime, 64);
-  if (req.channel) guestPayload.channel = req.channel;
-  if (req.meetUri) guestPayload.meetUri = clampStr(req.meetUri, 512);
+  const cleanPhone = clampStr(req.phone, 50);
+  if (cleanPhone) guestPayload.phone = cleanPhone;
+  const cleanLocation = clampStr(req.location, 150);
+  if (cleanLocation) guestPayload.location = cleanLocation;
+  const cleanOrg = clampStr(req.organization, 150);
+  if (cleanOrg) guestPayload.organization = cleanOrg;
+  const cleanBudget = clampStr(req.budgetOrTimeline, 150);
+  if (cleanBudget) guestPayload.budgetOrTimeline = cleanBudget;
+  if (cleanPreferredDateTime) guestPayload.preferredDateTime = cleanPreferredDateTime;
+  if (req.channel === 'form' || req.channel === 'meet' || req.channel === 'chat') {
+    guestPayload.channel = req.channel;
+  }
+  const cleanMeetUri = clampStr(req.meetUri, 512);
+  if (cleanMeetUri) guestPayload.meetUri = cleanMeetUri;
 
   batch.set(guestRef, guestPayload);
 
@@ -557,16 +592,16 @@ export const submitGuestIntakeBatch = async (
     sourceCollection: 'guestSubmissions',
     sourceDocId: guestRef.id,
     sourceType: notifSourceType,
-    title: clampStr(notifMeta?.title || `New Guest Submission — ${guestPayload.categoryLabel}`, 200),
+    title:
+      clampStr(notifMeta?.title, 200) ||
+      clampStr(`New Guest Submission — ${cleanCategoryLabel}`, 200),
     summary: clampStr(notifMeta?.summary || req.details || 'Guest submission', 1000),
-    visitorName: guestPayload.name,
-    visitorEmail: guestPayload.email,
-    visitorPhone: clampStr(req.phone || '', 50),
-    suggestedTaskTitle: clampStr(
-      notifMeta?.suggestedTaskTitle ||
-        `Follow up with ${guestPayload.name} (${guestPayload.categoryLabel})`,
-      220
-    ),
+    visitorName: cleanName,
+    visitorEmail: safeEmail,
+    visitorPhone: cleanPhone,
+    suggestedTaskTitle:
+      clampStr(notifMeta?.suggestedTaskTitle, 220) ||
+      clampStr(`Follow up with ${cleanName} (${cleanCategoryLabel})`, 220),
     needsGoogleTask: true,
     taskSynced: Boolean(notifMeta?.googleTaskId),
     webhookDispatched: Boolean(notifMeta?.webhookDispatched),
@@ -574,8 +609,9 @@ export const submitGuestIntakeBatch = async (
     createdByUid: 'guest',
     createdAt: serverTimestamp(),
   };
-  if (notifMeta?.googleTaskId) {
-    notifPayload.googleTaskId = clampStr(notifMeta.googleTaskId, 128);
+  const cleanTaskId = clampStr(notifMeta?.googleTaskId, 128);
+  if (cleanTaskId) {
+    notifPayload.googleTaskId = cleanTaskId;
   }
 
   batch.set(notifRef, notifPayload);
