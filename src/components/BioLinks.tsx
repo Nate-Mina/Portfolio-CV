@@ -34,6 +34,7 @@ import {
   List as ListIcon,
   Wrench,
   Server,
+  Award,
 } from 'lucide-react';
 import { JekyllTheme, LinkItem, PortfolioTabId } from '../types';
 import { profileData } from '../data/profileData';
@@ -140,6 +141,10 @@ export const BioLinks: React.FC<BioLinksProps> = ({
       'vitalstats-portal': 'bg-teal-500/15 border-teal-600/35 text-teal-800 dark:text-teal-400',
       'dominnately-health': 'bg-rose-500/15 border-rose-600/35 text-rose-700 dark:text-rose-400',
       'polymath-odds': 'bg-amber-500/15 border-amber-600/35 text-amber-800 dark:text-amber-300',
+      'cert-gen-ai': 'bg-amber-500/15 border-amber-600/35 text-amber-800 dark:text-amber-300',
+      'cert-seo-squarespace': 'bg-amber-500/15 border-amber-600/35 text-amber-800 dark:text-amber-300',
+      'cert-5-whys-miro': 'bg-amber-500/15 border-amber-600/35 text-amber-800 dark:text-amber-300',
+      'cert-canva-web': 'bg-amber-500/15 border-amber-600/35 text-amber-800 dark:text-amber-300',
     };
 
     const boxClass =
@@ -192,6 +197,9 @@ export const BioLinks: React.FC<BioLinksProps> = ({
         break;
       case 'Compass':
         iconEl = <Compass {...iconProps} />;
+        break;
+      case 'Award':
+        iconEl = <Award {...iconProps} />;
         break;
       default:
         iconEl = <Globe {...iconProps} />;
@@ -422,6 +430,7 @@ export const BioLinks: React.FC<BioLinksProps> = ({
                 { id: 'primary', label: 'Primary Platforms' },
                 { id: 'social', label: 'Social & Video' },
                 { id: 'community', label: 'Community & Boards' },
+                { id: 'credentials', label: 'Certifications' },
               ].map((cat) => (
                 <button
                   key={cat.id}

@@ -304,8 +304,52 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
                     </span>
                   </li>
                 ))}
+                <li className="pt-2 border-t border-edge space-y-1.5">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-ink-muted font-semibold">
+                    Verified Coursera Certifications
+                  </div>
+                  <div className="space-y-1.5">
+                    {profileData.certifications.map((cert, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          {cert.url ? (
+                            <a
+                              href={cert.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-ink hover:text-accent-ink hover:underline transition-colors"
+                            >
+                              {cert.name}
+                            </a>
+                          ) : (
+                            <span className="font-medium text-ink">{cert.name}</span>
+                          )}
+                          {cert.issuer && (
+                            <span className="block text-[10px] font-mono text-ink-muted">
+                              {cert.issuer}
+                            </span>
+                          )}
+                        </div>
+                        {cert.url && (
+                          <a
+                            href={cert.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-accent-ink hover:underline shrink-0 pt-0.5"
+                            title={`Verify ${cert.name}`}
+                          >
+                            <span>Verify</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </li>
                 <li className="pt-1 border-t border-edge text-[11px] font-mono text-ink-muted">
-                  {profileData.certifications.length} Verified Certifications &bull;{' '}
                   {profileData.memberships.join(' • ')}
                 </li>
               </ul>
@@ -559,8 +603,8 @@ export const AboutMePage: React.FC<AboutMePageProps> = ({
                 </div>
                 <div className="p-3 rounded-xl bg-surface-elevated border border-edge">
                   <strong className="text-ink block font-mono">Siemens Energy Global</strong>
-                  <span className="text-[11px] text-ink-muted block pb-1">Munich Technical Design Lead</span>
-                  Led a 10-engineer team delivering three flagship hardware/software products generating $10M in revenue on a $1M budget.
+                  <span className="text-[11px] text-ink-muted block pb-1">Munich Technical Design Lead (2016 – 2018)</span>
+                  Led a 10-engineer team delivering three flagship hardware/software products generating $500K in revenue on a $38K budget.
                 </div>
               </div>
             </div>
