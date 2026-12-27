@@ -1,8 +1,8 @@
 import React from 'react';
 import {
   ShieldCheck,
-  FileSpreadsheet,
   Mail,
+  MessageSquare,
   ListTodo,
   Calendar,
   Users,
@@ -63,7 +63,7 @@ export interface WorkspaceConfirmModalProps {
   customerEmail: string;
   categoryLabel: string;
   preferredDateTime?: string;
-  hasLinkedForm: boolean;
+  hasLinkedForm?: boolean;
   formTitle?: string;
 }
 
@@ -82,8 +82,6 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
   customerEmail,
   categoryLabel,
   preferredDateTime,
-  hasLinkedForm,
-  formTitle,
 }) => {
   if (!isOpen) return null;
 
@@ -132,16 +130,11 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-accent-soft border border-emerald-500/40 space-y-2">
                 <h4 className="text-sm font-mono font-bold text-accent-ink">
-                  Ready to Submit Without Signing In
+                  Ready to Assemble &amp; Send (No Forms Required)
                 </h4>
                 <p className="text-xs font-sans text-ink-body leading-relaxed">
-                  Your entry saves to Firebase, dispatches an instant webhook alert to Nate, and queues a follow-up task for reply.
+                  All your details will be assembled into one summary packet and pushed directly to Nate via Email (<strong className="font-mono">Furtheraptitudes@gmail.com</strong>) &amp; Google Chat webhook, plus saved to Firebase for follow-up.
                 </p>
-                {hasLinkedForm && (
-                  <p className="text-[11px] font-mono text-purple-700 dark:text-purple-300">
-                    Google Form connected ({formTitle || scopeLabel}) — response will be forwarded automatically.
-                  </p>
-                )}
               </div>
 
               <div className="p-4 rounded-2xl bg-surface-inset border border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -169,26 +162,22 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
               </div>
 
               <div className="space-y-2 text-xs">
-                {hasLinkedForm && (
-                  <div className="p-3 rounded-xl bg-surface-inset border border-edge flex items-start gap-3">
-                    <FileSpreadsheet className="w-4 h-4 text-purple-700 dark:text-purple-400 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-mono font-bold text-ink">
-                        Google Forms ({formTitle || scopeLabel})
-                      </div>
-                      <p className="text-ink-muted font-sans">
-                        Record submission in the connected Google Form
-                      </p>
-                    </div>
-                  </div>
-                )}
-
                 <div className="p-3 rounded-xl bg-surface-inset border border-edge flex items-start gap-3">
                   <Mail className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-mono font-bold text-ink">Gmail &amp; Webhook Alert</div>
+                    <div className="font-mono font-bold text-ink">Direct Email Packet (Gmail)</div>
                     <p className="text-ink-muted font-sans">
-                      Email <strong className="text-ink">{signedInEmail || customerEmail}</strong> and notify Nate ({customerName} · {categoryLabel})
+                      Send assembled summary on your behalf to <strong className="text-ink">Furtheraptitudes@gmail.com</strong> (CC <strong className="text-ink">NateMina@gmail.com</strong>) for {customerName} &middot; {categoryLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-surface-inset border border-edge flex items-start gap-3">
+                  <MessageSquare className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-mono font-bold text-ink">Google Chat Webhook Alert</div>
+                    <p className="text-ink-muted font-sans">
+                      Push the assembled request packet to Nate&apos;s Google Chat space webhook (when configured) and log in Firebase
                     </p>
                   </div>
                 </div>

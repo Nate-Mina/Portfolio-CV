@@ -875,6 +875,7 @@ app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
       eventType,
       title,
       summary,
+      assembledSummary,
       visitorName,
       visitorEmail,
       visitorPhone,
@@ -896,7 +897,8 @@ app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
       eventType: String(eventType).slice(0, 64),
       scope: String(scope || eventType).slice(0, 64),
       title: String(title).slice(0, 200),
-      summary: String(summary || '').slice(0, 1500),
+      summary: String(summary || '').slice(0, 2000),
+      assembledSummary: String(assembledSummary || '').slice(0, 6000),
       visitorName: String(visitorName || 'Website Visitor').slice(0, 150),
       visitorEmail: String(visitorEmail || '').slice(0, 150),
       visitorPhone: String(visitorPhone || '').slice(0, 50),
@@ -904,7 +906,7 @@ app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
       meetUri: meetUri ? String(meetUri).slice(0, 512) : '',
       preferredDateTime: preferredDateTime ? String(preferredDateTime).slice(0, 64) : '',
       transcriptExcerpt: Array.isArray(transcriptExcerpt)
-        ? transcriptExcerpt.slice(0, 20).map((line) => String(line).slice(0, 500))
+        ? transcriptExcerpt.slice(0, 40).map((line) => String(line).slice(0, 600))
         : [],
       sourceDocId: sourceDocId ? String(sourceDocId).slice(0, 128) : '',
       ownerEmails: ['Furtheraptitudes@gmail.com', 'NateMina@gmail.com'],
@@ -934,65 +936,90 @@ app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
       });
     await notificationsWriteQueue;
 
-    // 1. Dispatch external webhook if OWNER_WEBHOOK_URL is configured (Google Apps Script, Chat Webhook, Discord/Slack, etc.)
-    let webhookDispatched = false;
-    const webhookUrl = process.env.OWNER_WEBHOOK_URL?.trim();
-    if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
-      try {
-        const formattedText = [
-          `*${record.title}*`,
-          `From: ${record.visitorName}${record.visitorEmail ? ` (${record.visitorEmail})` : ''}${record.visitorPhone ? ` · ${record.visitorPhone}` : ''}`,
-          record.preferredDateTime ? `Requested Callback / Schedule: ${record.preferredDateTime}` : '',
-          record.meetUri ? `Google Meet Link: ${record.meetUri}` : '',
-          `Follow-up Task: ${record.suggestedTaskTitle}`,
-          record.summary ? `\n${record.summary}` : '',
-          record.transcriptExcerpt.length > 0
-            ? `\nTranscript Preview:\n${record.transcriptExcerpt.slice(0, 8).join('\n')}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join('\n');
+    const fullAssembledText =
+      record.assembledSummary ||
+      [
+        record.title,
+        `==================================================`,
+        `From: ${record.visitorName}`,
+        record.visitorEmail ? `Email: ${record.visitorEmail}` : '',
+        record.visitorPhone ? `Phone: ${record.visitorPhone}` : '',
+        record.preferredDateTime ? `Callback / Schedule: ${record.preferredDateTime}` : '',
+        record.meetUri ? `Google Meet Link: ${record.meetUri}` : '',
+        `Follow-Up Task: ${record.suggestedTaskTitle}`,
+        record.summary ? `\n${record.summary}` : '',
+        record.transcriptExcerpt.length > 0
+          ? `\n--- Conversation Transcript ---\n${record.transcriptExcerpt.join('\n')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
 
-        const hookRes = await fetch(webhookUrl, {
+    // 1. Dispatch to Google Chat Incoming Webhook and/or fallback OWNER_WEBHOOK_URL
+    let webhookDispatched = false;
+    let chatDispatched = false;
+    const chatWebhookUrl = process.env.GOOGLE_CHAT_WEBHOOK_URL?.trim();
+    const genericWebhookUrl = process.env.OWNER_WEBHOOK_URL?.trim();
+    const targetWebhooks = [
+      chatWebhookUrl && /^https?:\/\//i.test(chatWebhookUrl)
+        ? { url: chatWebhookUrl, isGoogleChat: true }
+        : null,
+      genericWebhookUrl &&
+      /^https?:\/\//i.test(genericWebhookUrl) &&
+      genericWebhookUrl !== chatWebhookUrl
+        ? { url: genericWebhookUrl, isGoogleChat: genericWebhookUrl.includes('chat.googleapis.com') }
+        : null,
+    ].filter((w): w is { url: string; isGoogleChat: boolean } => Boolean(w));
+
+    const formattedChatText = [
+      `*${record.title}*`,
+      `From: ${record.visitorName}${record.visitorEmail ? ` (${record.visitorEmail})` : ''}${record.visitorPhone ? ` · ${record.visitorPhone}` : ''}`,
+      record.preferredDateTime ? `Requested Callback / Schedule: ${record.preferredDateTime}` : '',
+      record.meetUri ? `Google Meet Link: ${record.meetUri}` : '',
+      `Follow-up Task: ${record.suggestedTaskTitle}`,
+      record.assembledSummary
+        ? `\n${record.assembledSummary}`
+        : record.summary
+        ? `\n${record.summary}`
+        : '',
+      !record.assembledSummary && record.transcriptExcerpt.length > 0
+        ? `\nConversation Preview:\n${record.transcriptExcerpt.slice(0, 12).join('\n')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 4000);
+
+    for (const target of targetWebhooks) {
+      try {
+        const hookRes = await fetch(target.url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(8000),
-          body: JSON.stringify({
-            ...record,
-            text: formattedText,
-            content: formattedText,
-          }),
+          body: JSON.stringify(
+            target.isGoogleChat
+              ? { text: formattedChatText }
+              : {
+                  ...record,
+                  text: formattedChatText,
+                  content: formattedChatText,
+                }
+          ),
         });
-        webhookDispatched = hookRes.ok;
+        if (hookRes.ok) {
+          webhookDispatched = true;
+          if (target.isGoogleChat) chatDispatched = true;
+        }
       } catch (hookErr) {
-        console.warn('External OWNER_WEBHOOK_URL dispatch failed:', hookErr);
+        console.warn('Webhook dispatch failed:', hookErr);
       }
     }
 
-    // 2. Dispatch optional transactional email alert if RESEND_API_KEY is configured
+    // 2. Dispatch transactional email alert via Resend if RESEND_API_KEY is configured
     let emailDispatched = false;
     const resendKey = process.env.RESEND_API_KEY?.trim();
     if (resendKey) {
       try {
-        const emailBody = [
-          record.title,
-          `==================================================`,
-          `Event: ${record.eventType}`,
-          `Visitor: ${record.visitorName}`,
-          record.visitorEmail ? `Email: ${record.visitorEmail}` : '',
-          record.visitorPhone ? `Phone: ${record.visitorPhone}` : '',
-          record.preferredDateTime ? `Callback / Schedule: ${record.preferredDateTime}` : '',
-          record.meetUri ? `Google Meet Space: ${record.meetUri}` : '',
-          `Google Task Created/Queued: ${record.suggestedTaskTitle}`,
-          ``,
-          record.summary,
-          record.transcriptExcerpt.length > 0
-            ? `\n--- AI Voice Transcript ---\n${record.transcriptExcerpt.join('\n')}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join('\n');
-
         const mailRes = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
@@ -1004,8 +1031,8 @@ app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
             from: process.env.RESEND_FROM_EMAIL || 'Pure Computers Alerts <onboarding@resend.dev>',
             to: ['Furtheraptitudes@gmail.com', 'NateMina@gmail.com'],
             reply_to: record.visitorEmail || undefined,
-            subject: `[Alert] ${record.title} — ${record.visitorName}`,
-            text: emailBody,
+            subject: `[Pure Computers / Portfolio] ${record.title} — ${record.visitorName}`,
+            text: fullAssembledText,
           }),
         });
         emailDispatched = mailRes.ok;
@@ -1017,8 +1044,11 @@ app.post('/api/notifications/webhook', async (req: Request, res: Response) => {
     res.json({
       recorded: true,
       id: record.id,
-      webhookConfigured: Boolean(webhookUrl),
+      webhookConfigured: targetWebhooks.length > 0,
+      chatConfigured: Boolean(chatWebhookUrl),
+      emailConfigured: Boolean(resendKey),
       webhookDispatched,
+      chatDispatched,
       emailDispatched,
     });
   } catch (err: any) {

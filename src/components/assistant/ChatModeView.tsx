@@ -1,6 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Sparkles, User, Bot, RefreshCw, Phone, MessageSquare, AlertCircle } from 'lucide-react';
+import {
+  Send,
+  User,
+  Bot,
+  RefreshCw,
+  Mail,
+  MessageSquare,
+  CheckCircle2,
+  ExternalLink,
+  Copy,
+  Check,
+  X,
+} from 'lucide-react';
 import { EscalationBanner } from './EscalationBanner';
+import { dispatchChatConversationSummary } from '../../services/googleWorkspace';
 
 interface Message {
   id: string;
@@ -31,6 +44,19 @@ export const ChatModeView: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [showDispatchPanel, setShowDispatchPanel] = useState(false);
+  const [visitorName, setVisitorName] = useState('');
+  const [visitorEmail, setVisitorEmail] = useState('');
+  const [visitorPhone, setVisitorPhone] = useState('');
+  const [sendingSummary, setSendingSummary] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [dispatchResult, setDispatchResult] = useState<{
+    assembledSummary: string;
+    mailtoUrl: string;
+    emailDispatched: boolean;
+    chatDispatched: boolean;
+    webhookDispatched: boolean;
+  } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const isMountedRef = useRef(true);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -129,15 +155,63 @@ export const ChatModeView: React.FC = () => {
     }
   };
 
+  const hasUserMessages = messages.some((m) => m.role === 'user');
+
+  const handleDispatchSummary = async () => {
+    if (sendingSummary) return;
+    setSendingSummary(true);
+    try {
+      const res = await dispatchChatConversationSummary({
+        visitorName,
+        visitorEmail,
+        visitorPhone,
+        transcript: messages.map((m) => ({ role: m.role, text: m.text })),
+      });
+      const subject = `[Pure Computers AI Chat] Summary from ${visitorName.trim() || 'Website Visitor'}`;
+      const mailtoUrl = `mailto:Furtheraptitudes@gmail.com?cc=NateMina@gmail.com&subject=${encodeURIComponent(
+        subject
+      )}&body=${encodeURIComponent(res.assembledSummary)}`;
+      setDispatchResult({
+        assembledSummary: res.assembledSummary,
+        mailtoUrl,
+        emailDispatched: res.emailDispatched,
+        chatDispatched: res.chatDispatched,
+        webhookDispatched: res.webhookDispatched,
+      });
+    } finally {
+      setSendingSummary(false);
+    }
+  };
+
+  const handleCopySummary = () => {
+    if (!dispatchResult) return;
+    navigator.clipboard?.writeText(dispatchResult.assembledSummary).catch(() => {});
+    setCopiedSummary(true);
+    setTimeout(() => setCopiedSummary(false), 2000);
+  };
+
   return (
     <div className="flex flex-col h-[520px] max-h-[80vh]">
       {/* Top Direct Contact Bar */}
-      <div className="p-2.5 bg-surface-inset border-b border-edge flex items-center justify-between text-[11px] font-mono text-ink-body">
+      <div className="p-2.5 bg-surface-inset border-b border-edge flex items-center justify-between gap-2 text-[11px] font-mono text-ink-body">
         <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          <span>24/7 Work Line: 585-484-1764</span>
+          <span>24/7 Line: 585-484-1764</span>
         </span>
         <div className="flex items-center gap-2">
+          {hasUserMessages && (
+            <button
+              type="button"
+              onClick={() => {
+                setDispatchResult(null);
+                setShowDispatchPanel((prev) => !prev);
+              }}
+              className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <Mail className="w-3 h-3" />
+              <span>Send Summary</span>
+            </button>
+          )}
           <a
             href="tel:5854841764"
             className="text-xs text-ink-body hover:text-emerald-700 dark:hover:text-emerald-400 underline font-semibold"
@@ -153,6 +227,112 @@ export const ChatModeView: React.FC = () => {
           </a>
         </div>
       </div>
+
+      {/* Inline Assemble & Push to Nate Panel */}
+      {showDispatchPanel && (
+        <div className="p-3 bg-surface border-b border-edge-strong space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono font-bold text-ink">
+              Assemble &amp; Push Chat to Nate (Email / Google Chat)
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowDispatchPanel(false)}
+              className="text-ink-muted hover:text-ink cursor-pointer"
+              aria-label="Close summary panel"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {!dispatchResult ? (
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                <input
+                  type="text"
+                  value={visitorName}
+                  onChange={(e) => setVisitorName(e.target.value)}
+                  placeholder="Name (opt.)"
+                  className="px-2 py-1.5 rounded-lg bg-input-bg border border-edge text-[11px] font-mono text-ink outline-none focus:border-emerald-500"
+                />
+                <input
+                  type="email"
+                  value={visitorEmail}
+                  onChange={(e) => setVisitorEmail(e.target.value)}
+                  placeholder="Email (opt.)"
+                  className="px-2 py-1.5 rounded-lg bg-input-bg border border-edge text-[11px] font-mono text-ink outline-none focus:border-emerald-500"
+                />
+                <input
+                  type="tel"
+                  value={visitorPhone}
+                  onChange={(e) => setVisitorPhone(e.target.value)}
+                  placeholder="Phone (opt.)"
+                  className="px-2 py-1.5 rounded-lg bg-input-bg border border-edge text-[11px] font-mono text-ink outline-none focus:border-emerald-500"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={sendingSummary}
+                onClick={handleDispatchSummary}
+                className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-mono text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {sendingSummary ? (
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Send className="w-3 h-3" />
+                )}
+                <span>
+                  {sendingSummary ? 'Assembling & Pushing...' : 'Assemble & Push to Nate'}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-bold">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {dispatchResult.emailDispatched || dispatchResult.chatDispatched
+                    ? `Assembled & sent (${[
+                        dispatchResult.emailDispatched ? 'Email' : '',
+                        dispatchResult.chatDispatched ? 'Google Chat' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' + ')})`
+                    : 'Assembled & logged — open Email or Chat below:'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <a
+                  href={dispatchResult.mailtoUrl}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-[10px] font-bold inline-flex items-center gap-1"
+                >
+                  <Mail className="w-3 h-3" />
+                  <span>Open Email</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+                <a
+                  href="https://chat.google.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-mono text-[10px] font-bold inline-flex items-center gap-1"
+                >
+                  <MessageSquare className="w-3 h-3" />
+                  <span>Google Chat</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="px-2.5 py-1 rounded-lg bg-surface-inset hover:bg-surface-hover border border-edge text-ink font-mono text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedSummary ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedSummary ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Messages Scroll Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">

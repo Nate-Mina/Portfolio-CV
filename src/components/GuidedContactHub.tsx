@@ -13,7 +13,7 @@ import {
   Calendar,
   Clock,
   Mail,
-  FileSpreadsheet,
+  MessageSquare,
   ArrowLeft,
   ArrowRight,
   Globe,
@@ -25,7 +25,6 @@ import { profileData } from '../data/profileData';
 import { FormConfigRecord } from '../services/consultationStore';
 import {
   executeWorkspaceIntake,
-  getDefaultReadyFormUrl,
   WorkspaceExecutionReport,
 } from '../services/googleWorkspace';
 import { useToast } from '../context/ToastContext';
@@ -118,7 +117,6 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
   onSignIn,
   formConfig,
   onSubmitted,
-  onOpenGoogleFormModal,
   sectionId = 'guided-contact-hub',
   contextLabel = 'Guided Contact Hub',
   prefillDetails,
@@ -178,8 +176,6 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
     INTENT_OPTIONS.find((opt) => opt.id === selectedIntent) || INTENT_OPTIONS[0];
   const isPureComputers = selectedIntent === 'tech_support';
   const scope: 'pure_computers' | 'hire_me' = isPureComputers ? 'pure_computers' : 'hire_me';
-  const defaultReadyFormUrl = getDefaultReadyFormUrl(scope);
-  const linkedFormUrl = formConfig?.responderUri || defaultReadyFormUrl;
 
   const categoryLabel = isPureComputers
     ? SERVICE_CATEGORIES.find((c) => c.id === serviceCategory)?.label || 'Pure Computers Request'
@@ -212,26 +208,6 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
     setSubmitting(true);
     try {
       const subject = `[${isPureComputers ? 'Pure Computers' : 'Hire / Contact'}] ${categoryLabel} — ${name.trim()}`;
-      const plainText = [
-        `Topic: ${categoryLabel}`,
-        `Name: ${name.trim()}`,
-        `Email: ${email.trim()}`,
-        phone.trim() ? `Phone: ${phone.trim()}` : '',
-        location.trim() ? `Location: ${location.trim()}` : '',
-        organization.trim() ? `Organization: ${organization.trim()}` : '',
-        isPureComputers ? `Remote Only: ${remoteOnly ? 'Yes' : 'No (On-Site / Drop-Off)'}` : '',
-        budgetOrTimeline.trim() ? `Budget / Timeline: ${budgetOrTimeline.trim()}` : '',
-        preferredDateTime ? `Preferred Callback (30-min): ${preferredDateTime}` : '',
-        '',
-        'Details:',
-        details.trim() || '(No extra details provided)',
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const mailtoUrl = `mailto:${profileData.emails[0]}?subject=${encodeURIComponent(
-        subject
-      )}&body=${encodeURIComponent(plainText)}`;
 
       const report = await executeWorkspaceIntake({
         user,
@@ -250,8 +226,14 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
           budgetOrTimeline: budgetOrTimeline.trim() || undefined,
           preferredDateTime: preferredDateTime || undefined,
           details: details.trim(),
+          sendDirectEmailToNate: true,
         },
       });
+
+      const plainText = report.assembledSummary;
+      const mailtoUrl = `mailto:Furtheraptitudes@gmail.com?cc=NateMina@gmail.com&subject=${encodeURIComponent(
+        subject
+      )}&body=${encodeURIComponent(plainText)}`;
 
       setShowConfirmModal(false);
       setReceipt({ mailtoUrl, plainText, report });
@@ -259,10 +241,14 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
       onSubmitted?.(report);
 
       showSuccess(
-        report.isGuestSubmission ? 'Request Saved & Alert Sent' : 'Synced to Google Workspace',
-        report.isGuestSubmission
-          ? 'Saved to Firebase, notified Nate via webhook, and queued a follow-up task.'
-          : 'Saved and synced with your connected Google Workspace services.'
+        'Summary Assembled & Dispatched',
+        report.gmailAlertSent && report.chatDispatched
+          ? 'Pushed directly to Nate via Email and Google Chat.'
+          : report.gmailAlertSent
+          ? 'Sent to Nate via Email and logged in Firebase.'
+          : report.chatDispatched
+          ? 'Pushed to Nate via Google Chat and logged in Firebase.'
+          : 'Assembled and logged in Firebase. Use the Email or Google Chat buttons below to open directly.'
       );
 
       if (report.warnings.length > 0) {
@@ -378,35 +364,14 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-edge text-xs font-mono">
             <span className="text-ink-muted">
-              Prefer a standalone Google Form or direct phone call?
+              No Google Forms to fill out &mdash; your summary is assembled &amp; sent via Email or Google Chat.
             </span>
             <div className="flex flex-wrap items-center gap-3">
-              {onOpenGoogleFormModal && (
-                <button
-                  type="button"
-                  onClick={onOpenGoogleFormModal}
-                  className="text-purple-700 dark:text-purple-300 hover:underline font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Open Service Form Modal</span>
-                </button>
-              )}
-              {linkedFormUrl && (
-                <a
-                  href={linkedFormUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-700 dark:text-sky-400 hover:underline font-semibold inline-flex items-center gap-1"
-                >
-                  <span>External Google Form</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
               <a
                 href={`tel:${profileData.phone}`}
                 className="text-accent-ink hover:underline font-bold"
               >
-                {profileData.phone}
+                Call/Text {profileData.phone}
               </a>
             </div>
           </div>
@@ -457,16 +422,9 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
               </span>
             </div>
 
-            {onOpenGoogleFormModal && isPureComputers && (
-              <button
-                type="button"
-                onClick={onOpenGoogleFormModal}
-                className="text-xs font-mono font-semibold text-purple-700 dark:text-purple-300 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Classic Form View</span>
-              </button>
-            )}
+            <span className="text-[11px] font-mono text-ink-muted">
+              Assembles &amp; sends via Email / Google Chat
+            </span>
           </div>
 
           {/* Service Category Picker (only for Pure Computers) */}
@@ -705,13 +663,19 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
               Firebase: <strong className="text-accent-ink">{receipt.report.firestoreDocId ? 'Saved' : 'Logged'}</strong>
             </span>
             <span>
-              Alert:{' '}
+              Email:{' '}
               <strong className="text-sky-700 dark:text-sky-400">
-                {receipt.report.gmailAlertSent
-                  ? 'Gmail + Webhook'
+                {receipt.report.gmailAlertSent ? 'Sent to Nate' : 'Ready to Open'}
+              </strong>
+            </span>
+            <span>
+              Google Chat:{' '}
+              <strong className="text-accent-ink">
+                {receipt.report.chatDispatched
+                  ? 'Pushed to Space'
                   : receipt.report.webhookDispatched
                   ? 'Webhook Sent'
-                  : 'Logged'}
+                  : 'Ready to Open'}
               </strong>
             </span>
             <span>
@@ -734,7 +698,7 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
             )}
           </div>
 
-          <div className="p-3.5 rounded-xl bg-surface border border-edge font-mono text-[11px] text-ink-body whitespace-pre-wrap max-h-48 overflow-y-auto">
+          <div className="p-3.5 rounded-xl bg-surface border border-edge font-mono text-[11px] text-ink-body whitespace-pre-wrap max-h-52 overflow-y-auto">
             {receipt.plainText}
           </div>
 
@@ -744,7 +708,18 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold inline-flex items-center gap-1.5"
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>Open Email Client</span>
+              <span>Push via Email</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+
+            <a
+              href="https://chat.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-mono font-bold inline-flex items-center gap-1.5"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Open Google Chat</span>
               <ExternalLink className="w-3 h-3" />
             </a>
 
@@ -771,7 +746,7 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
               onClick={handleReset}
               className="px-4 py-2 rounded-xl bg-surface-inset hover:bg-surface-hover border border-edge text-ink-muted hover:text-ink text-xs font-mono cursor-pointer ml-auto"
             >
-              Send Another Request
+              Assemble Another
             </button>
           </div>
         </div>
@@ -793,8 +768,6 @@ export const GuidedContactHub: React.FC<GuidedContactHubProps> = ({
         customerEmail={email.trim()}
         categoryLabel={categoryLabel}
         preferredDateTime={preferredDateTime || undefined}
-        hasLinkedForm={Boolean(linkedFormUrl)}
-        formTitle={formConfig?.title || `${isPureComputers ? 'Pure Computers' : 'Hire Me'} Ready Form`}
       />
     </section>
   );

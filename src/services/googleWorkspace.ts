@@ -1071,6 +1071,7 @@ export interface WebhookDispatchInput {
   scope?: string;
   title: string;
   summary: string;
+  assembledSummary?: string;
   visitorName: string;
   visitorEmail?: string;
   visitorPhone?: string;
@@ -1083,7 +1084,12 @@ export interface WebhookDispatchInput {
 
 export const dispatchWebhookNotification = async (
   payload: WebhookDispatchInput
-): Promise<{ recorded: boolean; webhookDispatched: boolean; emailDispatched: boolean }> => {
+): Promise<{
+  recorded: boolean;
+  webhookDispatched: boolean;
+  chatDispatched: boolean;
+  emailDispatched: boolean;
+}> => {
   try {
     const res = await fetch('/api/notifications/webhook', {
       method: 'POST',
@@ -1091,17 +1097,28 @@ export const dispatchWebhookNotification = async (
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      return { recorded: false, webhookDispatched: false, emailDispatched: false };
+      return {
+        recorded: false,
+        webhookDispatched: false,
+        chatDispatched: false,
+        emailDispatched: false,
+      };
     }
     const json = await res.json();
     return {
       recorded: Boolean(json?.recorded),
       webhookDispatched: Boolean(json?.webhookDispatched),
+      chatDispatched: Boolean(json?.chatDispatched),
       emailDispatched: Boolean(json?.emailDispatched),
     };
   } catch (err) {
     console.warn('Webhook relay error:', err);
-    return { recorded: false, webhookDispatched: false, emailDispatched: false };
+    return {
+      recorded: false,
+      webhookDispatched: false,
+      chatDispatched: false,
+      emailDispatched: false,
+    };
   }
 };
 
@@ -1833,6 +1850,7 @@ export interface WorkspaceExecutionReport {
   googleFormResponderUri?: string;
   gmailAlertSent: boolean;
   gmailMessageId?: string;
+  chatDispatched: boolean;
   googleTaskCreated: boolean;
   taskItem?: GoogleTaskItem | null;
   contactLabeled: boolean;
@@ -1841,62 +1859,104 @@ export interface WorkspaceExecutionReport {
   firestoreDocId?: string | null;
   notificationId?: string | null;
   webhookDispatched: boolean;
+  assembledSummary: string;
   warnings: string[];
 }
 
-async function submitToReadyGoogleFormIfConfigured(
-  formConfig: FormConfigRecord | null,
-  scope: FormConfigScope,
+export function buildAssembledIntakePacket(
   intake: WorkspaceIntakePayload,
-  formattedSchedule: string
-): Promise<{ submitted: boolean; responderUri?: string; warning?: string }> {
-  const responderUri = formConfig?.responderUri || getDefaultReadyFormUrl(scope);
-  if (!responderUri) {
-    return { submitted: false };
-  }
-  try {
-    const parsed = parseGoogleFormLinkOrId(responderUri);
-    const formRes = await fetch('/api/forms/submit-entry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        formId: formConfig?.formId || parsed?.formId || '',
-        responderUri: parsed?.responderUri || responderUri,
-        answers: {
-          name: intake.name,
-          email: intake.email,
-          phone: intake.phone || '',
-          location: intake.location || '',
-          organization: intake.organization || '',
-          category: intake.category,
-          categoryLabel: intake.categoryLabel,
-          remoteOnly: intake.remoteOnly ? 'Yes' : 'No',
-          budgetOrTimeline: intake.budgetOrTimeline || '',
-          preferredDateTime: formattedSchedule || '',
-          details: intake.details || '',
-        },
-      }),
-    });
-    const formJson = await formRes.json();
-    return {
-      submitted: Boolean(formJson?.submitted),
-      responderUri: parsed?.responderUri || responderUri,
-      warning: !formJson?.submitted && formJson?.reason ? `Google Form entry notice: ${formJson.reason}` : undefined,
-    };
-  } catch (err: any) {
-    return {
-      submitted: false,
-      responderUri,
-      warning: `Google Form forwarding notice: ${err?.message || 'Network error'}`,
-    };
-  }
+  formattedSchedule: string,
+  calendarLink?: string
+): string {
+  const scopeTitle = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
+  return [
+    `${scopeTitle} — Assembled Request Summary`,
+    `==================================================`,
+    `Category / Topic: ${intake.categoryLabel}`,
+    `Name: ${intake.name}${intake.organization ? ` (${intake.organization})` : ''}`,
+    `Email: ${intake.email}`,
+    intake.phone ? `Phone: ${intake.phone}` : '',
+    intake.location ? `Location: ${intake.location}` : '',
+    intake.scope === 'pure_computers'
+      ? `Support Mode: ${intake.remoteOnly ? 'Remote Tech Support Only' : 'On-Site / Drop-Off'}`
+      : '',
+    intake.budgetOrTimeline ? `Role / Budget / Timeline: ${intake.budgetOrTimeline}` : '',
+    formattedSchedule ? `Preferred Callback (30-min): ${formattedSchedule}` : '',
+    calendarLink ? `Google Calendar Event: ${calendarLink}` : '',
+    `Timestamp: ${new Date().toLocaleString()}`,
+    ``,
+    `Details / Notes:`,
+    intake.details?.trim() || '(No additional details provided)',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
+
+export const dispatchChatConversationSummary = async (params: {
+  visitorName?: string;
+  visitorEmail?: string;
+  visitorPhone?: string;
+  transcript: Array<{ role: 'user' | 'assistant'; text: string }>;
+}): Promise<{
+  assembledSummary: string;
+  webhookDispatched: boolean;
+  chatDispatched: boolean;
+  emailDispatched: boolean;
+  recorded: boolean;
+}> => {
+  const cleanName = params.visitorName?.trim() || 'Website Visitor';
+  const cleanEmail = params.visitorEmail?.trim() || '';
+  const cleanPhone = params.visitorPhone?.trim() || '';
+
+  const formattedTranscript = params.transcript
+    .filter((m) => m.text?.trim())
+    .map((m) => `${m.role === 'user' ? 'Visitor' : 'Nate AI'}: ${m.text.trim()}`);
+
+  const assembledSummary = [
+    `Pure Computers — Assembled AI Chat Summary`,
+    `==================================================`,
+    `Name: ${cleanName}`,
+    cleanEmail ? `Email: ${cleanEmail}` : '',
+    cleanPhone ? `Phone: ${cleanPhone}` : '',
+    `Captured: ${new Date().toLocaleString()}`,
+    ``,
+    `--- Conversation Transcript ---`,
+    ...formattedTranscript,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const firstUserMessage =
+    params.transcript.find((m) => m.role === 'user' && m.text?.trim())?.text.trim() ||
+    'AI chat troubleshooting inquiry';
+
+  const hookRes = await dispatchWebhookNotification({
+    eventType: 'ai_voice',
+    scope: 'ai_chat_summary',
+    title: `Assembled AI Chat Summary — ${cleanName}`,
+    summary: firstUserMessage.slice(0, 600),
+    assembledSummary,
+    visitorName: cleanName,
+    visitorEmail: cleanEmail || undefined,
+    visitorPhone: cleanPhone || undefined,
+    suggestedTaskTitle: `Follow up AI Chat: ${cleanName}`,
+    transcriptExcerpt: formattedTranscript.slice(-20),
+  });
+
+  return {
+    assembledSummary,
+    recorded: hookRes.recorded,
+    webhookDispatched: hookRes.webhookDispatched,
+    chatDispatched: hookRes.chatDispatched,
+    emailDispatched: hookRes.emailDispatched,
+  };
+};
 
 export const executeGuestIntake = async (params: {
   intake: WorkspaceIntakePayload;
   formConfig?: FormConfigRecord | null;
 }): Promise<WorkspaceExecutionReport> => {
-  const { intake, formConfig = null } = params;
+  const { intake } = params;
   const warnings: string[] = [];
 
   const formattedSchedule = intake.preferredDateTime
@@ -1906,23 +1966,18 @@ export const executeGuestIntake = async (params: {
       })
     : '';
 
-  // 1. Mirror into ready/configured Google Form if URL is available (no generation required)
-  const formRes = await submitToReadyGoogleFormIfConfigured(
-    formConfig,
-    intake.scope,
-    intake,
-    formattedSchedule
-  );
-  if (formRes.warning) warnings.push(formRes.warning);
+  // 1. Assemble full structured summary packet (no Google Form submission needed)
+  const assembledSummary = buildAssembledIntakePacket(intake, formattedSchedule);
 
-  // 2. Dispatch instant webhook + email alert & suggested follow-up task
+  // 2. Push assembled packet directly to Nate via Google Chat webhook & Email relay (Resend)
   const scopeTitle = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
   const taskTitle = `Reply to ${intake.name} — ${scopeTitle} (${intake.categoryLabel})`;
   const hookRes = await dispatchWebhookNotification({
     eventType: intake.scope,
     scope: intake.scope,
-    title: `New ${scopeTitle} Submission (${intake.categoryLabel})`,
-    summary: intake.details || 'Submitted via ready-made website form',
+    title: `New ${scopeTitle} Packet (${intake.categoryLabel})`,
+    summary: intake.details || 'Assembled request summary',
+    assembledSummary,
     visitorName: intake.name,
     visitorEmail: intake.email,
     visitorPhone: intake.phone,
@@ -1947,15 +2002,15 @@ export const executeGuestIntake = async (params: {
         remoteOnly: Boolean(intake.remoteOnly),
         budgetOrTimeline: intake.budgetOrTimeline,
         preferredDateTime: formattedSchedule || undefined,
-        details: intake.details || 'Submitted via ready-made website form',
+        details: intake.details || 'Assembled request summary',
         channel: 'form',
-        googleFormSubmitted: formRes.submitted,
+        googleFormSubmitted: false,
         webhookNotified: hookRes.webhookDispatched || hookRes.emailDispatched,
         ownerTaskSynced: false,
       },
       {
         sourceType: intake.scope,
-        title: `New ${scopeTitle} Entry — ${intake.name}`,
+        title: `New ${scopeTitle} Packet — ${intake.name}`,
         summary: `${intake.categoryLabel}${formattedSchedule ? ` · Preferred: ${formattedSchedule}` : ''}\n${intake.details || ''}`.trim(),
         suggestedTaskTitle: taskTitle,
         webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
@@ -1968,11 +2023,11 @@ export const executeGuestIntake = async (params: {
   }
 
   return {
-    signedInAlertEmail: 'furtheraptitudes@gmail.com',
+    signedInAlertEmail: 'Furtheraptitudes@gmail.com',
     isGuestSubmission: true,
-    googleFormSubmitted: formRes.submitted,
-    googleFormResponderUri: formRes.responderUri,
+    googleFormSubmitted: false,
     gmailAlertSent: hookRes.emailDispatched,
+    chatDispatched: hookRes.chatDispatched,
     googleTaskCreated: false,
     taskItem: null,
     contactLabeled: false,
@@ -1980,6 +2035,7 @@ export const executeGuestIntake = async (params: {
     firestoreDocId,
     notificationId,
     webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+    assembledSummary,
     warnings,
   };
 };
@@ -1990,11 +2046,11 @@ export const executeWorkspaceIntake = async (params: {
   intake: WorkspaceIntakePayload;
   formConfig: FormConfigRecord | null;
 }): Promise<WorkspaceExecutionReport> => {
-  const { user, accessToken, intake, formConfig } = params;
+  const { user, accessToken, intake } = params;
 
-  // Optional sign-in: seamlessly run guest atomic intake if visitor is not signed in
+  // Optional sign-in: seamlessly assemble & push directly via Email / Google Chat webhook + Firestore
   if (!user || !accessToken) {
-    return executeGuestIntake({ intake, formConfig });
+    return executeGuestIntake({ intake });
   }
 
   const warnings: string[] = [];
@@ -2006,16 +2062,7 @@ export const executeWorkspaceIntake = async (params: {
       })
     : '';
 
-  // 1. Optional Google Form forwarding if already linked or default env URL is set (never forces creation!)
-  const formRes = await submitToReadyGoogleFormIfConfigured(
-    formConfig,
-    intake.scope,
-    intake,
-    formattedSchedule
-  );
-  if (formRes.warning) warnings.push(formRes.warning);
-
-  // 2. Create 30-min Google Calendar Event if preferredDateTime was provided
+  // 1. Create 30-min Google Calendar Event if preferredDateTime was provided
   let calendarEvent: CalendarCallbackEvent | null = null;
   if (intake.preferredDateTime) {
     try {
@@ -2045,56 +2092,43 @@ export const executeWorkspaceIntake = async (params: {
     }
   }
 
-  // 3. Send Gmail Alert to signed-in Google Workspace email
+  // 2. Assemble full structured summary packet (no Google Forms filling required)
+  const assembledSummary = buildAssembledIntakePacket(
+    intake,
+    formattedSchedule,
+    calendarEvent?.htmlLink
+  );
+
+  // 3. Push assembled packet directly via Gmail to Nate (Furtheraptitudes@gmail.com, CC NateMina@gmail.com)
   let gmailAlertSent = false;
   let gmailMessageId: string | undefined;
   const scopeTitle = intake.scope === 'pure_computers' ? 'Pure Computers' : 'Hire Me / Contact Me';
-  if (signedInAlertEmail) {
-    try {
-      const alertLines = [
-        `New Form Submission Received — ${scopeTitle}`,
-        `==================================================`,
-        `Name: ${intake.name}${intake.organization ? ` (${intake.organization})` : ''}`,
-        `Customer Email: ${intake.email}`,
-        intake.phone ? `Phone: ${intake.phone}` : null,
-        intake.location ? `Location: ${intake.location}` : null,
-        `Category / Option: ${intake.categoryLabel}`,
-        typeof intake.remoteOnly === 'boolean'
-          ? `Remote Tech Support Only: ${intake.remoteOnly ? 'Yes' : 'No'}`
-          : null,
-        intake.budgetOrTimeline ? `Role / Budget / Timeline: ${intake.budgetOrTimeline}` : null,
-        formattedSchedule
-          ? `Scheduled Callback / Work (30-min Calendar Event): ${formattedSchedule}`
-          : null,
-        calendarEvent?.htmlLink ? `Google Calendar Event Link: ${calendarEvent.htmlLink}` : null,
-        formRes.responderUri
-          ? `Linked Google Form: ${formRes.responderUri} (${formRes.submitted ? 'Response Recorded' : 'Open Form'})`
-          : null,
-        ``,
-        `Details / Message:`,
-        intake.details || '(No additional details provided)',
-      ]
-        .filter((l): l is string => l !== null)
-        .join('\n');
-
-      const natePrimary = 'NateMina@gmail.com';
-      const shouldCcNate =
-        Boolean(intake.sendDirectEmailToNate) &&
-        signedInAlertEmail.toLowerCase() !== natePrimary.toLowerCase() &&
-        signedInAlertEmail.toLowerCase() !== 'furtheraptitudes@gmail.com';
-
-      const sent = await sendGmailMessage(accessToken, {
-        to: signedInAlertEmail,
-        cc: shouldCcNate ? natePrimary : undefined,
-        replyTo: intake.email,
-        subject: `[New ${scopeTitle} Entry${calendarEvent ? ' + 30m Callback' : ''}] ${intake.name} — ${intake.categoryLabel}`,
-        textBody: alertLines,
-      });
-      gmailAlertSent = true;
-      gmailMessageId = sent.id;
-    } catch (err: any) {
-      warnings.push(`Gmail notification failed: ${err?.message || 'Check Gmail permissions'}`);
+  const ownerPrimary = 'Furtheraptitudes@gmail.com';
+  const ownerSecondary = 'NateMina@gmail.com';
+  try {
+    const ccList: string[] = [];
+    if (
+      signedInAlertEmail &&
+      signedInAlertEmail.toLowerCase() !== ownerPrimary.toLowerCase() &&
+      signedInAlertEmail.toLowerCase() !== ownerSecondary.toLowerCase()
+    ) {
+      ccList.push(signedInAlertEmail);
     }
+    if (signedInAlertEmail?.toLowerCase() !== ownerSecondary.toLowerCase()) {
+      ccList.push(ownerSecondary);
+    }
+
+    const sent = await sendGmailMessage(accessToken, {
+      to: ownerPrimary,
+      cc: ccList.length > 0 ? ccList.join(', ') : undefined,
+      replyTo: intake.email,
+      subject: `[${scopeTitle}${calendarEvent ? ' + 30m Callback' : ''}] ${intake.name} — ${intake.categoryLabel}`,
+      textBody: assembledSummary,
+    });
+    gmailAlertSent = true;
+    gmailMessageId = sent.id;
+  } catch (err: any) {
+    warnings.push(`Gmail notification failed: ${err?.message || 'Check Gmail permissions'}`);
   }
 
   // 4. Create follow-up "Reply to ..." Google Task
@@ -2133,7 +2167,7 @@ export const executeWorkspaceIntake = async (params: {
       phone: intake.phone,
       organization: intake.organization,
       location: intake.location,
-      notes: `${scopeTitle} inquiry (${intake.categoryLabel}): ${intake.details || 'Submitted via portfolio form'}`,
+      notes: `${scopeTitle} inquiry (${intake.categoryLabel}): ${intake.details || 'Submitted via portfolio'}`,
     });
     contactLabeled = true;
     contactAction = contactResult.action;
@@ -2141,12 +2175,13 @@ export const executeWorkspaceIntake = async (params: {
     warnings.push(`Google Contacts labeling failed: ${err?.message || 'Check Contacts permissions'}`);
   }
 
-  // 6. Dispatch Webhook Notification
+  // 6. Push assembled packet to Google Chat webhook & Resend email relay
   const hookRes = await dispatchWebhookNotification({
     eventType: intake.scope,
     scope: intake.scope,
-    title: `New ${scopeTitle} Submission (${intake.categoryLabel})`,
-    summary: intake.details || 'Submitted via website form',
+    title: `New ${scopeTitle} Packet (${intake.categoryLabel})`,
+    summary: intake.details || 'Assembled request summary',
+    assembledSummary,
     visitorName: intake.name,
     visitorEmail: intake.email,
     visitorPhone: intake.phone,
@@ -2173,8 +2208,8 @@ export const executeWorkspaceIntake = async (params: {
           details: intake.details || 'Custom service quote request',
           phone: intake.phone || 'Not provided',
           preferredDateTime: formattedSchedule || undefined,
-          googleFormSubmitted: formRes.submitted,
-          gmailAlertSent,
+          googleFormSubmitted: false,
+          gmailAlertSent: gmailAlertSent || hookRes.emailDispatched,
           googleTaskCreated,
           calendarEventLink: calendarEvent?.htmlLink,
           contactLabeled,
@@ -2182,7 +2217,7 @@ export const executeWorkspaceIntake = async (params: {
         },
         {
           sourceType: 'pure_computers',
-          title: `New Pure Computers Entry — ${intake.name}`,
+          title: `New Pure Computers Packet — ${intake.name}`,
           summary: `${intake.categoryLabel}${formattedSchedule ? ` · Preferred: ${formattedSchedule}` : ''}\n${intake.details || ''}`.trim(),
           suggestedTaskTitle: taskTitle,
           googleTaskId: taskItem?.id,
@@ -2206,10 +2241,10 @@ export const executeWorkspaceIntake = async (params: {
           organization: intake.organization,
           inquiryType,
           budgetOrTimeline: intake.budgetOrTimeline,
-          message: intake.details || 'Inquiry submitted via Hire Me / Contact Me form',
+          message: intake.details || 'Assembled inquiry via Hire Me / Contact Me',
           preferredDateTime: formattedSchedule || undefined,
-          googleFormSubmitted: formRes.submitted,
-          gmailAlertSent,
+          googleFormSubmitted: false,
+          gmailAlertSent: gmailAlertSent || hookRes.emailDispatched,
           googleTaskCreated,
           calendarEventLink: calendarEvent?.htmlLink,
           contactLabeled,
@@ -2217,7 +2252,7 @@ export const executeWorkspaceIntake = async (params: {
         },
         {
           sourceType: 'hire_me',
-          title: `New Hire / Contact Inquiry — ${intake.name}`,
+          title: `New Hire / Contact Packet — ${intake.name}`,
           summary: `${intake.categoryLabel}${formattedSchedule ? ` · Preferred: ${formattedSchedule}` : ''}\n${intake.details || ''}`.trim(),
           suggestedTaskTitle: taskTitle,
           googleTaskId: taskItem?.id,
@@ -2232,12 +2267,12 @@ export const executeWorkspaceIntake = async (params: {
   }
 
   return {
-    signedInAlertEmail,
+    signedInAlertEmail: ownerPrimary,
     isGuestSubmission: false,
-    googleFormSubmitted: formRes.submitted,
-    googleFormResponderUri: formRes.responderUri,
-    gmailAlertSent,
+    googleFormSubmitted: false,
+    gmailAlertSent: gmailAlertSent || hookRes.emailDispatched,
     gmailMessageId,
+    chatDispatched: hookRes.chatDispatched,
     googleTaskCreated,
     taskItem,
     contactLabeled,
@@ -2246,6 +2281,7 @@ export const executeWorkspaceIntake = async (params: {
     firestoreDocId,
     notificationId,
     webhookDispatched: hookRes.webhookDispatched || hookRes.emailDispatched,
+    assembledSummary,
     warnings,
   };
 };
