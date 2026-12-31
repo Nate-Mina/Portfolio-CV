@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Check, Copy, Share2, Youtube, Send } from 'lucide-react';
-import { Track } from '../types';
+import { X, Check, Copy, Share2, Youtube, Send, Link2 } from 'lucide-react';
+import { Track, getTrackSource } from '../types';
+import { buildTrackDeepLink, copyTextSafely } from '../utils/deepLink';
 
 interface ShareModalProps {
   track: Track | null;
@@ -16,30 +17,28 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   isDarkMode
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedDirect, setCopiedDirect] = useState(false);
 
   if (!isOpen || !track) return null;
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
-  const trackUrl = track.youtubeUrl || currentUrl;
-  const shareText = `Check out "${track.title}" by DomInNATEly! 🎸🔥`;
+  const source = getTrackSource(track);
+  const directAppUrl = buildTrackDeepLink(track.id, source);
+  const trackUrl = track.youtubeUrl || directAppUrl;
+  const shareText = `Check out "${track.title}" by DomInNATEly!`;
 
   const handleCopy = async () => {
-    try {
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(trackUrl);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2500);
-      }
-    } catch {
-      // fallback
-      const textArea = document.createElement('textarea');
-      textArea.value = trackUrl;
-      document.body.appendChild(textArea);
-      textArea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textArea);
+    const ok = await copyTextSafely(trackUrl);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const handleCopyDirect = async () => {
+    const ok = await copyTextSafely(directAppUrl);
+    if (ok) {
+      setCopiedDirect(true);
+      setTimeout(() => setCopiedDirect(false), 2500);
     }
   };
 
@@ -161,10 +160,52 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           </div>
         </div>
 
-        {/* Copy Link Input Box */}
+        {/* Copy Direct App Link Box */}
+        <div className="mb-4">
+          <label className={`flex items-center gap-1.5 text-xs font-semibold mb-1.5 ${isDarkMode ? 'text-white/70' : 'text-neutral-700'}`}>
+            <Link2 className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Direct Gallery Link (opens this song)</span>
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="share-direct-link-input"
+              type="text"
+              readOnly
+              value={directAppUrl}
+              className={`flex-1 text-xs px-3 py-2.5 rounded-xl border font-mono truncate focus:outline-hidden ${
+                isDarkMode
+                  ? 'bg-black/60 border-white/10 text-cyan-300'
+                  : 'bg-neutral-50 border-neutral-300 text-neutral-800'
+              }`}
+            />
+            <button
+              id="copy-direct-link-btn"
+              onClick={handleCopyDirect}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+                copiedDirect
+                  ? 'bg-emerald-500 text-black'
+                  : 'bg-cyan-500 hover:bg-cyan-400 text-black shadow-md shadow-cyan-500/20'
+              }`}
+            >
+              {copiedDirect ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Copy External Source Link Input Box */}
         <div className="mb-5">
-          <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDarkMode ? 'text-white/50' : 'text-neutral-600'}`}>
-            Track Link
+          <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? 'text-white/50' : 'text-neutral-600'}`}>
+            {track.isSuno ? 'Suno Song Link' : 'YouTube Link'}
           </label>
           <div className="flex items-center gap-2">
             <input
@@ -174,17 +215,19 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               value={trackUrl}
               className={`flex-1 text-xs px-3 py-2.5 rounded-xl border font-mono truncate focus:outline-hidden ${
                 isDarkMode
-                  ? 'bg-black/60 border-white/10 text-cyan-300'
+                  ? 'bg-black/60 border-white/10 text-white/80'
                   : 'bg-neutral-50 border-neutral-300 text-neutral-800'
               }`}
             />
             <button
               id="copy-track-link-btn"
               onClick={handleCopy}
-              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all shrink-0 ${
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-all shrink-0 ${
                 copied
-                  ? 'bg-emerald-500 text-black'
-                  : 'bg-cyan-500 hover:bg-cyan-400 text-black shadow-md shadow-cyan-500/20'
+                  ? 'bg-emerald-500 border-emerald-400 text-black'
+                  : isDarkMode
+                  ? 'bg-white/5 hover:bg-white/10 border-white/10 text-white'
+                  : 'bg-neutral-100 hover:bg-neutral-200 border-neutral-300 text-neutral-800'
               }`}
             >
               {copied ? (

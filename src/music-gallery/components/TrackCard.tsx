@@ -1,11 +1,13 @@
 import React from 'react';
-import { Play, Pause, Share2, Youtube, Clock, Music, FileText } from 'lucide-react';
+import { Play, Pause, Share2, Youtube, Clock, FileText, Heart } from 'lucide-react';
 import { Track } from '../types';
 
 interface TrackCardProps {
   track: Track;
   isPlaying: boolean;
   isCurrentTrack: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: (track: Track) => void;
   onPlay: (track: Track) => void;
   onOpenShare: (track: Track) => void;
   onOpenDetails?: (track: Track) => void;
@@ -17,9 +19,10 @@ export const TrackCard: React.FC<TrackCardProps> = ({
   track,
   isPlaying,
   isCurrentTrack,
+  isFavorite = false,
+  onToggleFavorite,
   onPlay,
   onOpenShare,
-  onOpenDetails,
   onOpenLyrics,
   isDarkMode,
 }) => {
@@ -165,6 +168,28 @@ export const TrackCard: React.FC<TrackCardProps> = ({
               >
                 <FileText className="w-3.5 h-3.5 text-cyan-400" />
                 <span className="hidden sm:inline">Lyrics</span>
+              </button>
+            )}
+
+            {onToggleFavorite && (
+              <button
+                id={`card-fav-btn-${track.id}`}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(track);
+                }}
+                className={`p-1.5 rounded-lg border transition-colors ${
+                  isFavorite
+                    ? 'text-rose-500 border-rose-500/40 bg-rose-500/10'
+                    : isDarkMode
+                    ? 'bg-white/5 border-white/10 text-white/60 hover:text-rose-400 hover:bg-white/10'
+                    : 'bg-neutral-100 border-neutral-200 text-neutral-500 hover:text-rose-500 hover:bg-neutral-200'
+                }`}
+                title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                aria-label={isFavorite ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`}
+              >
+                <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`} />
               </button>
             )}
           </div>

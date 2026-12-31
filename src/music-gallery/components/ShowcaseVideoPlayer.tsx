@@ -1,6 +1,8 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Track, SunoTrack } from '../types';
-import { Tv, Sparkles } from 'lucide-react';
+import { Tv, Video, Disc3, Download, ExternalLink, Loader2 } from 'lucide-react';
+import { downloadSunoMp4 } from '../utils/downloadSunoMp4';
+import { SunoVideoPlayer } from './SunoVideoPlayer';
 
 interface ShowcaseVideoPlayerProps {
   track: Track | SunoTrack;
@@ -39,12 +41,19 @@ export const ShowcaseVideoPlayer: React.FC<ShowcaseVideoPlayerProps> = ({
   onSeekHandled,
 }) => {
   const isSuno = Boolean('isSuno' in track ? track.isSuno : track.audioUrl || track.videoUrl);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [sunoPlayerMode, setSunoPlayerMode] = useState<'embed' | 'video'>('embed');
+  const [isDownloadingMp4, setIsDownloadingMp4] = useState(false);
+  const [downloadFallbackUrl, setDownloadFallbackUrl] = useState<string | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<any>(null);
   const isYtReadyRef = useRef<boolean>(false);
   const pendingTrackIdRef = useRef<string | null>(null);
   const pendingPlayRef = useRef<boolean>(false);
+  const loadedYtVideoIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setDownloadFallbackUrl(null);
+  }, [track.id]);
 
   // Sync refs to avoid stale closures in YouTube event listeners
   const isPlayingRef = useRef(isPlaying);
@@ -68,32 +77,42 @@ export const ShowcaseVideoPlayer: React.FC<ShowcaseVideoPlayerProps> = ({
   onTimeUpdateRef.current = onTimeUpdate;
 
   // Helper to trigger playback safely on YouTube player
-  const playCurrentYouTubeTrack = (trackId: string) => {
+  const syncYouTubePlayback = (trackId: string, shouldPlay: boolean) => {
     if (!ytPlayerRef.current || !isYtReadyRef.current) {
-      pendingPlayRef.current = true;
+      pendingPlayRef.current = shouldPlay;
       pendingTrackIdRef.current = trackId;
       return;
     }
     try {
-      if (typeof ytPlayerRef.current.loadVideoById === 'function') {
-        ytPlayerRef.current.loadVideoById(trackId);
+      const trackChanged = loadedYtVideoIdRef.current !== trackId;
+      if (trackChanged) {
+        loadedYtVideoIdRef.current = trackId;
+        if (shouldPlay) {
+          if (typeof ytPlayerRef.current.loadVideoById === 'function') {
+            ytPlayerRef.current.loadVideoById(trackId);
+          }
+        } else if (typeof ytPlayerRef.current.cueVideoById === 'function') {
+          ytPlayerRef.current.cueVideoById(trackId);
+        }
+        return;
       }
-      if (typeof ytPlayerRef.current.playVideo === 'function') {
-        ytPlayerRef.current.playVideo();
+
+      const state =
+        typeof ytPlayerRef.current.getPlayerState === 'function'
+          ? ytPlayerRef.current.getPlayerState()
+          : -1;
+      if (shouldPlay) {
+        if (state !== 1 && typeof ytPlayerRef.current.playVideo === 'function') {
+          ytPlayerRef.current.playVideo();
+        }
+      } else {
+        if (state === 1 && typeof ytPlayerRef.current.pauseVideo === 'function') {
+          ytPlayerRef.current.pauseVideo();
+        }
       }
     } catch (err) {
-      console.warn('Error playing YouTube track:', err);
+      console.warn('Error syncing YouTube playback:', err);
     }
-  };
-
-  const pauseCurrentYouTubeTrack = () => {
-    pendingPlayRef.current = false;
-    if (!ytPlayerRef.current || !isYtReadyRef.current) return;
-    try {
-      if (typeof ytPlayerRef.current.pauseVideo === 'function') {
-        ytPlayerRef.current.pauseVideo();
-      }
-    } catch (err) {}
   };
 
   // Initialize YouTube Player inside Showcase stage
@@ -153,20 +172,19 @@ export const ShowcaseVideoPlayer: React.FC<ShowcaseVideoPlayerProps> = ({
                 }
 
                 const targetId = pendingTrackIdRef.current || trackIdRef.current;
+                const initialVideoId = trackIdRef.current;
                 pendingTrackIdRef.current = null;
+                loadedYtVideoIdRef.current = targetId;
 
                 if (isPlayingRef.current || pendingPlayRef.current) {
                   pendingPlayRef.current = false;
-                  if (typeof event.target.loadVideoById === 'function') {
+                  if (targetId !== initialVideoId && typeof event.target.loadVideoById === 'function') {
                     event.target.loadVideoById(targetId);
-                  }
-                  if (typeof event.target.playVideo === 'function') {
+                  } else if (typeof event.target.playVideo === 'function') {
                     event.target.playVideo();
                   }
-                } else {
-                  if (typeof event.target.cueVideoById === 'function') {
-                    event.target.cueVideoById(targetId);
-                  }
+                } else if (targetId !== initialVideoId && typeof event.target.cueVideoById === 'function') {
+                  event.target.cueVideoById(targetId);
                 }
               } catch (err) {
                 console.warn('onReady setup notice:', err);
@@ -219,36 +237,15 @@ export const ShowcaseVideoPlayer: React.FC<ShowcaseVideoPlayerProps> = ({
       }
       ytPlayerRef.current = null;
       isYtReadyRef.current = false;
+      loadedYtVideoIdRef.current = null;
     };
   }, [isSuno]);
 
-  // Load new YouTube video when track.id changes
+  // Synchronize YouTube track selection and play/pause state cleanly
   useEffect(() => {
     if (isSuno) return;
-
-    if (isPlaying) {
-      playCurrentYouTubeTrack(track.id);
-    } else {
-      if (ytPlayerRef.current && isYtReadyRef.current && typeof ytPlayerRef.current.cueVideoById === 'function') {
-        try {
-          ytPlayerRef.current.cueVideoById(track.id);
-        } catch (err) {}
-      } else {
-        pendingTrackIdRef.current = track.id;
-      }
-    }
-  }, [track.id, isSuno]);
-
-  // Play / Pause sync for YouTube
-  useEffect(() => {
-    if (isSuno) return;
-
-    if (isPlaying) {
-      playCurrentYouTubeTrack(track.id);
-    } else {
-      pauseCurrentYouTubeTrack();
-    }
-  }, [isPlaying, isSuno]);
+    syncYouTubePlayback(track.id, isPlaying);
+  }, [track.id, isPlaying, isSuno]);
 
   // Volume & Mute sync for YouTube
   useEffect(() => {
@@ -296,57 +293,56 @@ export const ShowcaseVideoPlayer: React.FC<ShowcaseVideoPlayerProps> = ({
     };
   }, [isSuno, isPlaying]);
 
-  // Suno video play/pause sync
-  useEffect(() => {
-    if (isSuno && videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.play().catch((err) => {
-          console.warn('Suno video autoplay notice:', err);
-        });
-      } else {
-        videoRef.current.pause();
-      }
-    }
-  }, [isPlaying, isSuno, track.id]);
-
-  // Suno video volume & mute sync
-  useEffect(() => {
-    if (isSuno && videoRef.current) {
-      videoRef.current.volume = isMuted ? 0 : volume / 100;
-      videoRef.current.muted = isMuted;
-    }
-  }, [volume, isMuted, isSuno]);
-
-  // Handle Seek Target from Bottom Player Scrubber
+  // Handle Seek Target from Bottom Player Scrubber (YouTube handled here; Suno video handled inside SunoVideoPlayer)
   useEffect(() => {
     if (seekTarget === null || seekTarget === undefined) return;
-
     if (isSuno) {
-      if (videoRef.current) {
-        videoRef.current.currentTime = seekTarget;
+      if (sunoPlayerMode !== 'video') {
         onSeekHandled?.();
       }
-    } else {
-      if (
-        ytPlayerRef.current &&
-        isYtReadyRef.current &&
-        typeof ytPlayerRef.current.seekTo === 'function'
-      ) {
-        try {
-          ytPlayerRef.current.seekTo(seekTarget, true);
-          onSeekHandled?.();
-        } catch (e) {}
-      }
+      return;
     }
-  }, [seekTarget, isSuno, onSeekHandled]);
+    if (
+      ytPlayerRef.current &&
+      isYtReadyRef.current &&
+      typeof ytPlayerRef.current.seekTo === 'function'
+    ) {
+      try {
+        ytPlayerRef.current.seekTo(seekTarget, true);
+        onSeekHandled?.();
+      } catch (e) {}
+    }
+  }, [seekTarget, isSuno, sunoPlayerMode, onSeekHandled]);
 
-  const thumbnail = 'thumbnail' in track ? track.thumbnail : track.image;
   const sunoVideoSrc =
     'videoUrl' in track && track.videoUrl
       ? track.videoUrl
-      : 'audioUrl' in track && track.audioUrl
-      ? track.audioUrl
       : `https://cdn1.suno.ai/${track.id}.mp4`;
+  const sunoSongUrl =
+    'sunoUrl' in track && track.sunoUrl
+      ? track.sunoUrl
+      : `https://suno.com/song/${track.id}`;
+  const sunoEmbedBase =
+    'embedUrl' in track && track.embedUrl
+      ? track.embedUrl
+      : `https://suno.com/embed/${track.id}`;
+  const sunoEmbedSrc = `${sunoEmbedBase}${isPlaying ? (sunoEmbedBase.includes('?') ? '&' : '?') + 'autoplay=1' : ''}`;
+
+  const handleDownloadMp4 = async () => {
+    if (isDownloadingMp4) return;
+    setIsDownloadingMp4(true);
+    setDownloadFallbackUrl(null);
+    const result = await downloadSunoMp4({
+      id: track.id,
+      title: track.title,
+      videoUrl: sunoVideoSrc,
+      sunoUrl: sunoSongUrl,
+    });
+    setIsDownloadingMp4(false);
+    if (result.status !== 'downloaded') {
+      setDownloadFallbackUrl(result.sunoUrl);
+    }
+  };
 
   const sunoMaxWidth =
     size === 'sm'
@@ -359,52 +355,109 @@ export const ShowcaseVideoPlayer: React.FC<ShowcaseVideoPlayerProps> = ({
     <div
       className={`relative w-full ${
         isSuno ? `aspect-[9/16] ${sunoMaxWidth} mx-auto` : 'aspect-video'
-      } rounded-2xl overflow-hidden border border-white/20 bg-black shadow-2xl group transition-all duration-300`}
+      } rounded-2xl overflow-hidden border border-white/20 bg-black shadow-2xl group transition-all duration-300 flex flex-col`}
     >
       {isSuno ? (
-        /* Suno AI Video Player (9:16 aspect ratio) */
-        <div className="relative w-full h-full bg-black flex items-center justify-center">
-          <video
-            ref={videoRef}
-            key={`suno-video-${track.id}`}
-            src={sunoVideoSrc}
-            poster={thumbnail}
-            controls
-            autoPlay={isPlaying}
-            playsInline
-            preload="auto"
-            className="w-full h-full object-cover bg-black"
-            onTimeUpdate={(e) => {
-              const t = e.currentTarget.currentTime;
-              const d = e.currentTarget.duration;
-              if (!isNaN(t)) {
-                onTimeUpdateRef.current?.(t, isNaN(d) ? 0 : d);
-              }
-            }}
-            onLoadedMetadata={(e) => {
-              const d = e.currentTarget.duration;
-              if (d && !isNaN(d)) {
-                onTimeUpdateRef.current?.(0, d);
-              }
-            }}
-            onPlay={() => {
-              if (!isPlaying) onPlay(track);
-            }}
-            onPause={() => {
-              if (isPlaying) onPause();
-            }}
-            onEnded={() => {
-              if (onEnded) onEnded();
-            }}
-            onError={(e) => {
-              console.warn('Suno video playback error:', e);
-            }}
-          />
+        /* Suno AI Stage Player: keeps both Embed Audio & Old 9:16 Video MP4 Player + Download */
+        <div className="relative w-full h-full bg-neutral-950 flex flex-col">
+          {/* Compact Top Control Bar for Player Mode & MP4 Download */}
+          <div className="px-2.5 py-2 bg-black/90 border-b border-white/10 flex items-center justify-between gap-1.5 z-20 shrink-0">
+            <div className="flex items-center p-0.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold">
+              <button
+                type="button"
+                onClick={() => setSunoPlayerMode('embed')}
+                className={`px-2 py-1 rounded-md flex items-center gap-1 transition-all ${
+                  sunoPlayerMode === 'embed'
+                    ? 'bg-cyan-500 text-black shadow-sm'
+                    : 'text-white/70 hover:text-white'
+                }`}
+                title="Play Suno Audio Embed"
+              >
+                <Disc3 className="w-3 h-3" />
+                <span>Embed</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSunoPlayerMode('video')}
+                className={`px-2 py-1 rounded-md flex items-center gap-1 transition-all ${
+                  sunoPlayerMode === 'video'
+                    ? 'bg-cyan-500 text-black shadow-sm'
+                    : 'text-white/70 hover:text-white'
+                }`}
+                title="Use 9:16 Video Player"
+              >
+                <Video className="w-3 h-3" />
+                <span>9:16 Video</span>
+              </button>
+            </div>
 
-          {/* Top subtle badge indicating Suno 9:16 Player */}
-          <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/10 text-[10px] font-mono text-cyan-300 font-bold pointer-events-none flex items-center gap-1 z-10">
-            <Sparkles className="w-3 h-3 text-cyan-400" />
-            <span>Suno 9:16 Player</span>
+            <button
+              type="button"
+              onClick={handleDownloadMp4}
+              disabled={isDownloadingMp4}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-cyan-500 hover:text-black text-cyan-300 border border-white/15 text-[10px] font-bold flex items-center gap-1 transition-all disabled:opacity-60"
+              title="Download MP4 Video"
+            >
+              {isDownloadingMp4 ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Download className="w-3 h-3" />
+              )}
+              <span>MP4</span>
+            </button>
+          </div>
+
+          <div className="relative flex-1 w-full bg-black overflow-hidden">
+            {sunoPlayerMode === 'embed' ? (
+              <iframe
+                key={`suno-embed-${track.id}-${isPlaying ? 'play' : 'idle'}`}
+                src={encodeURI(sunoEmbedSrc)}
+                title={`Suno Player - ${track.title}`}
+                className="w-full h-full border-0 bg-neutral-950"
+                allow="autoplay; encrypted-media; clipboard-write; fullscreen"
+                allowFullScreen
+              />
+            ) : (
+              <SunoVideoPlayer
+                track={track}
+                isPlaying={isPlaying}
+                onPlay={() => onPlay(track)}
+                onPause={onPause}
+                onEnded={onEnded}
+                onTimeUpdate={(curr, dur) => onTimeUpdateRef.current?.(curr, dur)}
+                volume={volume}
+                isMuted={isMuted}
+                seekTarget={seekTarget}
+                onSeekHandled={onSeekHandled}
+                compact={size === 'sm'}
+              />
+            )}
+
+            {downloadFallbackUrl && (
+              <div className="absolute inset-x-2 bottom-2 p-2.5 rounded-xl bg-black/95 border border-cyan-500/40 text-[11px] text-white shadow-xl z-30 flex flex-col gap-1.5">
+                <p className="text-white/80 leading-snug">
+                  Suno protects direct MP4 CDN downloads unless signed in on Suno.
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href={downloadFallbackUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1 rounded-md bg-cyan-500 text-black font-bold inline-flex items-center gap-1 hover:bg-cyan-400"
+                  >
+                    <span>Download on Suno</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setDownloadFallbackUrl(null)}
+                    className="text-white/50 hover:text-white text-[10px] px-1.5 py-0.5"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (

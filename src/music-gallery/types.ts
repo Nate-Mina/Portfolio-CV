@@ -18,6 +18,7 @@ export interface Track {
   embedUrl?: string;
   sunoUrl?: string;
   isSuno?: boolean;
+  sunoPlaylistKey?: 'suno' | 'suno-unedited';
 }
 
 export interface SunoTrack {
@@ -37,7 +38,10 @@ export interface SunoTrack {
   lyrics: string;
 }
 
-export const sunoToTrack = (st: SunoTrack): Track => ({
+export const sunoToTrack = (
+  st: SunoTrack,
+  sunoPlaylistKey: 'suno' | 'suno-unedited' = 'suno'
+): Track => ({
   id: st.id,
   title: st.title,
   artist: st.artist,
@@ -51,11 +55,12 @@ export const sunoToTrack = (st: SunoTrack): Track => ({
   description: `Suno AI Track • @${st.handle}`,
   featuredLyrics: st.lyrics,
   lyrics: st.lyrics,
-  audioUrl: st.videoUrl || st.audioUrl,
+  audioUrl: st.audioUrl,
   videoUrl: st.videoUrl,
   embedUrl: st.embedUrl,
   sunoUrl: st.sunoUrl,
   isSuno: true,
+  sunoPlaylistKey,
 });
 
 export interface SunoPlaylistInfo {
@@ -83,7 +88,33 @@ export interface YouTubePlaylistInfo {
   cover: string;
 }
 
-export type ActivePage = 'youtube' | 'suno';
+export type TrackSource = 'youtube' | 'suno' | 'suno-unedited';
+
+export type ActivePage = 'youtube' | 'suno' | 'suno-unedited' | 'socials' | 'favorites' | 'recent';
+
+export interface RecentTrackEntry {
+  key: string; // `${source}:${id}`
+  id: string;
+  source: TrackSource;
+  playedAt: number;
+}
+
+export interface LastSessionState {
+  id: string;
+  source: TrackSource;
+  positionSeconds: number;
+  updatedAt: number;
+}
+
+export const getTrackSource = (track: Track | null | undefined): TrackSource => {
+  if (!track) return 'youtube';
+  if (track.isSuno) {
+    return track.sunoPlaylistKey === 'suno-unedited' ? 'suno-unedited' : 'suno';
+  }
+  return 'youtube';
+};
+
+export const makeTrackKey = (id: string, source: TrackSource): string => `${source}:${id}`;
 
 export type SortField = 'playlist' | 'duration-desc' | 'duration-asc' | 'title-asc' | 'title-desc' | 'newest';
 

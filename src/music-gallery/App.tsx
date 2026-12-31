@@ -1,8 +1,17 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { TRACKS, PLAYLIST_URL, YOUTUBE_CHANNEL_URL, YOUTUBE_PLAYLIST_INFO } from './data/tracks';
-import { SUNO_TRACKS } from './data/sunoData';
-import { Track, SunoTrack, ActivePage, SortField, CategoryFilter, sunoToTrack } from './types';
-import { Header } from './components/Header';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { TRACKS, YOUTUBE_PLAYLIST_INFO } from './data/tracks';
+import {
+  Track,
+  SunoTrack,
+  ActivePage,
+  SortField,
+  CategoryFilter,
+  TrackSource,
+  sunoToTrack,
+  getTrackSource,
+  makeTrackKey,
+} from './types';
+import { Sidebar } from './components/Sidebar';
 import { TrackCard } from './components/TrackCard';
 import { SortingAndFilter } from './components/SortingAndFilter';
 import { AudioPlayer } from './components/AudioPlayer';
@@ -12,10 +21,41 @@ import { LyricsModal } from './components/LyricsModal';
 import { LyricsViewer } from './components/LyricsViewer';
 import { getTrackLyrics } from './data/lyrics';
 import { SunoPage } from './components/SunoPage';
+import { SocialsFeedPage } from './components/SocialsFeedPage';
 import { ShowcaseVideoPlayer } from './components/ShowcaseVideoPlayer';
-import { SocialSubscribeBanner } from './components/SocialSubscribeBanner';
 import { SocialFooter } from './components/SocialFooter';
-import { Play, Pause, Shuffle, LayoutGrid, List, Music, Sparkles, Disc, Heart, Share2, ExternalLink, Flame, Clock, Tv, FileText } from 'lucide-react';
+import { FrequencyVisualizer } from './components/FrequencyVisualizer';
+import { FullscreenFocusView } from './components/FullscreenFocusView';
+import { GlobalSearchResults, SearchResultGroup } from './components/GlobalSearchResults';
+import { LibraryCollectionView } from './components/LibraryCollectionView';
+import { useMusicLibrary } from './hooks/useMusicLibrary';
+import {
+  loadCachedSunoCatalog,
+  checkSunoForNewSongs,
+  SunoSyncedCatalog,
+} from './services/sunoSync';
+import {
+  parseCurrentDeepLink,
+  updateBrowserUrlForTrack,
+} from './utils/deepLink';
+import {
+  Play,
+  Pause,
+  Shuffle,
+  LayoutGrid,
+  List,
+  Music,
+  Disc,
+  Heart,
+  Share2,
+  ExternalLink,
+  Tv,
+  FileText,
+  Search,
+  X,
+  Menu,
+  Maximize2,
+} from 'lucide-react';
 
 export interface MusicGalleryControlCommand {
   action: 'toggle' | 'next' | 'prev' | 'stop';
@@ -43,7 +83,7 @@ export default function App({
   externalControl,
   onPlaybackStateChange,
 }: MusicGalleryAppProps = {}) {
-  // Dark Mode state with safe localStorage persistence (parent theme wins when provided)
+  // Dark Mode state with safe localStorage persistence (parent theme wins when embedded)
   const [internalDarkMode, setInternalDarkMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -55,12 +95,39 @@ export default function App({
     }
     return true;
   });
-  const isDarkMode = externalIsDarkMode !== undefined ? externalIsDarkMode : internalDarkMode;
+  const isEmbedded = externalIsDarkMode !== undefined;
+  const isDarkMode = isEmbedded ? externalIsDarkMode : internalDarkMode;
   const setIsDarkMode = setInternalDarkMode;
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
 
-  // Active Page State ('youtube' | 'suno')
-  const [activePage, setActivePage] = useState<ActivePage>('youtube'); // Default to YouTube Audio Gallery first
+  // Navigation & Layout State
+  const [activePage, setActivePage] = useState<ActivePage>('youtube');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
+  const globalSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Live Suno Catalog State (bundled data + localStorage cached updates)
+  const [sunoCatalog, setSunoCatalog] = useState<SunoSyncedCatalog>(() =>
+    loadCachedSunoCatalog()
+  );
+  const [isSyncingSuno, setIsSyncingSuno] = useState(false);
+  const [sunoSyncMessage, setSunoSyncMessage] = useState<string | null>(null);
+  const [sunoSyncStatus, setSunoSyncStatus] = useState<
+    'idle' | 'updated' | 'up-to-date' | 'error'
+  >('idle');
+
+  // Local Library State (Favorites, Recently Played, Last Session Resume)
+  const {
+    favoriteKeys,
+    recentEntries,
+    lastSession,
+    isFavorite,
+    toggleFavorite,
+    recordPlayed,
+    updateSessionPosition,
+    clearRecent,
+    clearFavorites,
+  } = useMusicLibrary();
 
   // Screen width state for desktop XL stage vs mobile audio player
   const [isDesktopXL, setIsDesktopXL] = useState<boolean>(() => {
@@ -71,21 +138,20 @@ export default function App({
   });
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsDesktopXL(window.innerWidth >= 1280);
-    };
+    const handleResize = () => setIsDesktopXL(window.innerWidth >= 1280);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // YouTube Player State
+  // Playback State
   const [currentTrack, setCurrentTrack] = useState<Track | null>(TRACKS[0] || null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isFocusOpen, setIsFocusOpen] = useState<boolean>(false);
 
   // Desktop Stage View Mode ('video' | 'lyrics' | 'artwork')
   const [stageMode, setStageMode] = useState<'video' | 'lyrics' | 'artwork'>('video');
 
-  // Desktop Right-hand Player Size State ('sm' | 'md' | 'lg') - Defaults to 'sm' (smaller and further right)
+  // Desktop Right-hand Player Size State ('sm' | 'md' | 'lg')
   const [stagePlayerSize, setStagePlayerSize] = useState<'sm' | 'md' | 'lg'>(() => {
     try {
       const saved = localStorage.getItem('dominately_stage_size');
@@ -105,11 +171,12 @@ export default function App({
     }
   };
 
-  // Suno Player State
-  const [currentSunoTrack, setCurrentSunoTrack] = useState<SunoTrack | null>(SUNO_TRACKS[0] || null);
-  const [isSunoPlaying, setIsSunoPlaying] = useState<boolean>(false);
+  // Current Suno Track
+  const [currentSunoTrack, setCurrentSunoTrack] = useState<SunoTrack | null>(
+    () => sunoCatalog.hitsTracks[0] || null
+  );
 
-  // Sorting & Filtering State
+  // YouTube Sorting & Filtering State
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortField, setSortField] = useState<SortField>('playlist');
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
@@ -120,87 +187,320 @@ export default function App({
   const [detailedTrack, setDetailedTrack] = useState<Track | null>(null);
   const [lyricsTrack, setLyricsTrack] = useState<Track | null>(null);
 
-  // Persist dark mode setting safely ONLY when standalone (not controlled by main portfolio theme)
-  useEffect(() => {
-    if (externalIsDarkMode !== undefined) return;
-    try {
-      window.localStorage?.setItem('dominnately_theme', internalDarkMode ? 'dark' : 'light');
-    } catch {
-      // Ignore storage errors in restricted contexts
-    }
-    document.documentElement.classList.toggle('dark', internalDarkMode);
-  }, [internalDarkMode, externalIsDarkMode]);
-
-  // Suno Tracks converted to standard Track interface for AudioPlayer
-  const sunoTracksAsStandard = useMemo(() => SUNO_TRACKS.map(sunoToTrack), []);
-
-  // Active Suno Track synced with currentTrack
-  const activeSunoTrack = useMemo(() => {
-    if (currentTrack?.isSuno) {
-      return SUNO_TRACKS.find((st) => st.id === currentTrack.id) || currentSunoTrack;
-    }
-    return currentSunoTrack;
-  }, [currentTrack, currentSunoTrack]);
-
-  // Shared Playback Progress & Scrubber State between Showcase and Sticky Player
+  // Shared Playback Progress & Scrubber State
   const [playbackTime, setPlaybackTime] = useState<number>(0);
   const [playbackDuration, setPlaybackDuration] = useState<number>(0);
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
   const [masterVolume, setMasterVolume] = useState<number>(80);
   const [isMasterMuted, setIsMasterMuted] = useState<boolean>(false);
+  const lastSavedPosRef = useRef<{ key: string; time: number }>({ key: '', time: 0 });
+  const didInitializeRef = useRef(false);
 
-  const handleTimeUpdate = (time: number, dur: number) => {
-    setPlaybackTime(time);
-    if (dur > 0) {
-      setPlaybackDuration(dur);
+  // Persist dark mode class only in standalone mode
+  useEffect(() => {
+    if (isEmbedded) return;
+    try {
+      window.localStorage?.setItem('dominnately_theme', internalDarkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
     }
-  };
+    if (internalDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [internalDarkMode, isEmbedded]);
 
-  const handleSeekTo = (time: number) => {
-    setPlaybackTime(time);
-    setSeekTarget(time);
-  };
+  // Global keyboard shortcuts: '/' focuses global search, 'Escape' clears search when focused
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isActiveTab || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
 
-  const handleVolumeChange = (vol: number, muted: boolean) => {
+      if (e.key === '/' && !isEditing && !isFocusOpen) {
+        e.preventDefault();
+        globalSearchInputRef.current?.focus();
+      } else if (e.key === 'Escape' && document.activeElement === globalSearchInputRef.current) {
+        setGlobalSearchQuery('');
+        globalSearchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isActiveTab, isFocusOpen]);
+
+  // Standardized Suno Track Lists
+  const sunoTracksAsStandard = useMemo(
+    () => sunoCatalog.hitsTracks.map((st) => sunoToTrack(st, 'suno')),
+    [sunoCatalog.hitsTracks]
+  );
+  const sunoUneditedTracksAsStandard = useMemo(
+    () => sunoCatalog.uneditedTracks.map((st) => sunoToTrack(st, 'suno-unedited')),
+    [sunoCatalog.uneditedTracks]
+  );
+
+  // Unified lookup map across all three playlists using composite key `${source}:${id}`
+  const trackMapByKey = useMemo(() => {
+    const map = new Map<string, Track>();
+    for (const t of TRACKS) {
+      map.set(makeTrackKey(t.id, 'youtube'), t);
+    }
+    for (const t of sunoTracksAsStandard) {
+      map.set(makeTrackKey(t.id, 'suno'), t);
+    }
+    for (const t of sunoUneditedTracksAsStandard) {
+      map.set(makeTrackKey(t.id, 'suno-unedited'), t);
+    }
+    return map;
+  }, [sunoTracksAsStandard, sunoUneditedTracksAsStandard]);
+
+  const findTrackByIdAndSource = useCallback(
+    (id: string, source: TrackSource | null): Track | null => {
+      if (source) {
+        return trackMapByKey.get(makeTrackKey(id, source)) || null;
+      }
+      return (
+        trackMapByKey.get(makeTrackKey(id, 'youtube')) ||
+        trackMapByKey.get(makeTrackKey(id, 'suno')) ||
+        trackMapByKey.get(makeTrackKey(id, 'suno-unedited')) ||
+        null
+      );
+    },
+    [trackMapByKey]
+  );
+
+  // Initial deep link OR resume last played session on page reload (never forces autoplay)
+  useEffect(() => {
+    if (didInitializeRef.current) return;
+    didInitializeRef.current = true;
+
+    const deepLink = parseCurrentDeepLink();
+    if (deepLink.trackId) {
+      const matched = findTrackByIdAndSource(deepLink.trackId, deepLink.source);
+      if (matched) {
+        const src = getTrackSource(matched);
+        setActivePage(src);
+        setCurrentTrack(matched);
+        setIsPlaying(false);
+        if (matched.isSuno) {
+          const pool =
+            src === 'suno-unedited' ? sunoCatalog.uneditedTracks : sunoCatalog.hitsTracks;
+          const st = pool.find((item) => item.id === matched.id);
+          if (st) setCurrentSunoTrack(st);
+        }
+        if (deepLink.startSeconds && deepLink.startSeconds > 0) {
+          setPlaybackTime(deepLink.startSeconds);
+          setSeekTarget(deepLink.startSeconds);
+        }
+        setPlaybackDuration(matched.durationSeconds || 0);
+        return;
+      }
+    }
+
+    if (deepLink.tab) {
+      setActivePage(deepLink.tab);
+    }
+
+    if (lastSession?.id) {
+      const resumed = findTrackByIdAndSource(lastSession.id, lastSession.source);
+      if (resumed) {
+        setCurrentTrack(resumed);
+        setIsPlaying(false);
+        if (resumed.isSuno) {
+          const pool =
+            lastSession.source === 'suno-unedited'
+              ? sunoCatalog.uneditedTracks
+              : sunoCatalog.hitsTracks;
+          const st = pool.find((item) => item.id === resumed.id);
+          if (st) setCurrentSunoTrack(st);
+        }
+        if (lastSession.positionSeconds > 0) {
+          setPlaybackTime(lastSession.positionSeconds);
+          setSeekTarget(lastSession.positionSeconds);
+          lastSavedPosRef.current = {
+            key: makeTrackKey(resumed.id, lastSession.source),
+            time: lastSession.positionSeconds,
+          };
+        }
+        setPlaybackDuration(resumed.durationSeconds || 0);
+      }
+    }
+  }, [findTrackByIdAndSource, lastSession, sunoCatalog.hitsTracks, sunoCatalog.uneditedTracks]);
+
+  // Favorites & Recently Played resolved Track lists
+  const favoriteTracks = useMemo(() => {
+    return favoriteKeys
+      .map((key) => trackMapByKey.get(key))
+      .filter((t): t is Track => Boolean(t));
+  }, [favoriteKeys, trackMapByKey]);
+
+  const recentTracks = useMemo(() => {
+    return recentEntries
+      .map((entry) => trackMapByKey.get(entry.key))
+      .filter((t): t is Track => Boolean(t));
+  }, [recentEntries, trackMapByKey]);
+
+  // Global search grouped across YouTube and both Suno playlists
+  const globalSearchGroups = useMemo<SearchResultGroup[]>(() => {
+    const q = globalSearchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const matchesTrack = (t: Track) =>
+      t.title.toLowerCase().includes(q) ||
+      t.artist.toLowerCase().includes(q) ||
+      (t.featuredLyrics && t.featuredLyrics.toLowerCase().includes(q)) ||
+      (t.description && t.description.toLowerCase().includes(q)) ||
+      t.tags.some((tag) => tag.toLowerCase().includes(q));
+
+    return [
+      { source: 'youtube', label: 'YouTube Gallery', tracks: TRACKS.filter(matchesTrack) },
+      {
+        source: 'suno',
+        label: 'Suno Top Hits',
+        tracks: sunoTracksAsStandard.filter(matchesTrack),
+      },
+      {
+        source: 'suno-unedited',
+        label: 'Unedited Vocals',
+        tracks: sunoUneditedTracksAsStandard.filter(matchesTrack),
+      },
+    ];
+  }, [globalSearchQuery, sunoTracksAsStandard, sunoUneditedTracksAsStandard]);
+
+  // Active Suno Track synced with currentTrack
+  const activeSunoTrack = useMemo(() => {
+    const activePool =
+      activePage === 'suno-unedited' ? sunoCatalog.uneditedTracks : sunoCatalog.hitsTracks;
+    if (currentTrack?.isSuno) {
+      const matchInCurrentPool = activePool.find((st) => st.id === currentTrack.id);
+      if (matchInCurrentPool) return matchInCurrentPool;
+      const matchInHits = sunoCatalog.hitsTracks.find((st) => st.id === currentTrack.id);
+      if (matchInHits) return matchInHits;
+      const matchInUnedited = sunoCatalog.uneditedTracks.find((st) => st.id === currentTrack.id);
+      if (matchInUnedited) return matchInUnedited;
+    }
+    return currentSunoTrack;
+  }, [currentTrack, currentSunoTrack, activePage, sunoCatalog]);
+
+  // Throttled playback position persistence
+  const handleTimeUpdate = useCallback(
+    (time: number, dur: number) => {
+      setPlaybackTime(time);
+      if (dur > 0) setPlaybackDuration(dur);
+
+      if (currentTrack && Number.isFinite(time) && time >= 0) {
+        const src = getTrackSource(currentTrack);
+        const key = makeTrackKey(currentTrack.id, src);
+        if (
+          lastSavedPosRef.current.key !== key ||
+          Math.abs(time - lastSavedPosRef.current.time) >= 5
+        ) {
+          lastSavedPosRef.current = { key, time };
+          updateSessionPosition(currentTrack.id, src, time);
+        }
+      }
+    },
+    [currentTrack, updateSessionPosition]
+  );
+
+  const handleSeekTo = useCallback(
+    (time: number) => {
+      setPlaybackTime(time);
+      setSeekTarget(time);
+      if (currentTrack) {
+        const src = getTrackSource(currentTrack);
+        lastSavedPosRef.current = { key: makeTrackKey(currentTrack.id, src), time };
+        updateSessionPosition(currentTrack.id, src, time);
+      }
+    },
+    [currentTrack, updateSessionPosition]
+  );
+
+  const handleVolumeChange = useCallback((vol: number, muted: boolean) => {
     setMasterVolume(vol);
     setIsMasterMuted(muted);
-  };
+  }, []);
 
-  // Handle Play/Pause
-  const handlePlayTrack = (track: Track) => {
-    setHasInteracted(true);
-    if (currentTrack?.id === track.id) {
-      setIsPlaying(!isPlaying);
-    } else {
+  // Select and play a track (records history + updates shareable URL)
+  const activateTrack = useCallback(
+    (track: Track) => {
+      const src = getTrackSource(track);
+      setHasInteracted(true);
       setCurrentTrack(track);
       setIsPlaying(true);
       setPlaybackTime(0);
       setPlaybackDuration(track.durationSeconds || 0);
-    }
-  };
+      lastSavedPosRef.current = { key: makeTrackKey(track.id, src), time: 0 };
+      recordPlayed(track.id, src);
+      updateBrowserUrlForTrack(track.id, src);
 
-  // Handle Play/Pause for Suno Tracks (seamlessly links to sticky AudioPlayer)
-  const handlePlaySunoTrack = (sunoTrack: SunoTrack) => {
-    setHasInteracted(true);
-    setCurrentSunoTrack(sunoTrack);
-    const converted = sunoToTrack(sunoTrack);
-    if (currentTrack?.id === converted.id) {
-      setIsPlaying(!isPlaying);
-      setIsSunoPlaying(!isPlaying);
-    } else {
-      setCurrentTrack(converted);
-      setIsPlaying(true);
-      setIsSunoPlaying(true);
-      setPlaybackTime(0);
-      setPlaybackDuration(converted.durationSeconds || 0);
-    }
-  };
+      if (track.isSuno) {
+        const pool =
+          src === 'suno-unedited' ? sunoCatalog.uneditedTracks : sunoCatalog.hitsTracks;
+        const st = pool.find((item) => item.id === track.id);
+        if (st) setCurrentSunoTrack(st);
+      }
+    },
+    [recordPlayed, sunoCatalog.hitsTracks, sunoCatalog.uneditedTracks]
+  );
 
-  // Filtered & Sorted Tracks
+  const handlePlayTrack = useCallback(
+    (track: Track) => {
+      setHasInteracted(true);
+      const isSameTrack =
+        currentTrack?.id === track.id && getTrackSource(currentTrack) === getTrackSource(track);
+      if (isSameTrack) {
+        setIsPlaying((prev) => !prev);
+      } else {
+        activateTrack(track);
+      }
+    },
+    [currentTrack, activateTrack]
+  );
+
+  const handlePlaySunoTrack = useCallback(
+    (
+      sunoTrack: SunoTrack,
+      playlistKey: 'suno' | 'suno-unedited' =
+        activePage === 'suno-unedited' ? 'suno-unedited' : 'suno'
+    ) => {
+      setHasInteracted(true);
+      setCurrentSunoTrack(sunoTrack);
+      const converted = sunoToTrack(sunoTrack, playlistKey);
+      const isSameTrack =
+        currentTrack?.id === converted.id && currentTrack?.sunoPlaylistKey === playlistKey;
+      if (isSameTrack) {
+        setIsPlaying((prev) => !prev);
+      } else {
+        activateTrack(converted);
+      }
+    },
+    [activePage, currentTrack, activateTrack]
+  );
+
+  // Live check for newly added Suno songs
+  const handleCheckSunoUpdates = useCallback(async () => {
+    if (isSyncingSuno) return;
+    setIsSyncingSuno(true);
+    setSunoSyncMessage(null);
+    setSunoSyncStatus('idle');
+    const result = await checkSunoForNewSongs(sunoCatalog);
+    setSunoCatalog(result.catalog);
+    setSunoSyncStatus(result.status);
+    setSunoSyncMessage(result.message);
+    setIsSyncingSuno(false);
+  }, [isSyncingSuno, sunoCatalog]);
+
+  // Filtered & Sorted YouTube Tracks
   const filteredAndSortedTracks = useMemo(() => {
     let result = [...TRACKS];
 
-    // Search query filter
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(
@@ -213,12 +513,10 @@ export default function App({
       );
     }
 
-    // Category filter
     if (selectedCategory !== 'all') {
       result = result.filter((t) => t.category === selectedCategory);
     }
 
-    // Sorting
     result.sort((a, b) => {
       switch (sortField) {
         case 'playlist':
@@ -241,29 +539,57 @@ export default function App({
     return result;
   }, [searchQuery, selectedCategory, sortField]);
 
-  // Playlist passed to sticky AudioPlayer
+  // Playlist passed to sticky AudioPlayer & Focus View Prev/Next
   const activePlaylistForAudioPlayer = useMemo(() => {
-    if (activePage === 'suno' || currentTrack?.isSuno) {
+    if (activePage === 'favorites' && favoriteTracks.length > 0) {
+      return favoriteTracks;
+    }
+    if (activePage === 'recent' && recentTracks.length > 0) {
+      return recentTracks;
+    }
+    if (currentTrack?.isSuno) {
+      if (currentTrack.sunoPlaylistKey === 'suno-unedited') {
+        return sunoUneditedTracksAsStandard;
+      }
+      return sunoTracksAsStandard;
+    }
+    if (activePage === 'suno-unedited') {
+      return sunoUneditedTracksAsStandard;
+    }
+    if (activePage === 'suno') {
       return sunoTracksAsStandard;
     }
     return filteredAndSortedTracks.length > 0 ? filteredAndSortedTracks : TRACKS;
-  }, [activePage, currentTrack?.isSuno, sunoTracksAsStandard, filteredAndSortedTracks]);
+  }, [
+    activePage,
+    favoriteTracks,
+    recentTracks,
+    currentTrack?.isSuno,
+    currentTrack?.sunoPlaylistKey,
+    sunoTracksAsStandard,
+    sunoUneditedTracksAsStandard,
+    filteredAndSortedTracks,
+  ]);
 
-  // Quick Play All / Shuffle All
-  const handlePlayAll = () => {
-    if (filteredAndSortedTracks.length > 0) {
-      setCurrentTrack(filteredAndSortedTracks[0]);
-      setIsPlaying(true);
-    }
-  };
+  const handleNextInActivePlaylist = useCallback(() => {
+    const list = activePlaylistForAudioPlayer;
+    if (!currentTrack || list.length === 0) return;
+    const idx = list.findIndex(
+      (t) => t.id === currentTrack.id && getTrackSource(t) === getTrackSource(currentTrack)
+    );
+    const nextIdx = idx === -1 || idx >= list.length - 1 ? 0 : idx + 1;
+    activateTrack(list[nextIdx]);
+  }, [activePlaylistForAudioPlayer, currentTrack, activateTrack]);
 
-  const handleShufflePlayAll = () => {
-    if (filteredAndSortedTracks.length > 0) {
-      const randomIndex = Math.floor(Math.random() * filteredAndSortedTracks.length);
-      setCurrentTrack(filteredAndSortedTracks[randomIndex]);
-      setIsPlaying(true);
-    }
-  };
+  const handlePrevInActivePlaylist = useCallback(() => {
+    const list = activePlaylistForAudioPlayer;
+    if (!currentTrack || list.length === 0) return;
+    const idx = list.findIndex(
+      (t) => t.id === currentTrack.id && getTrackSource(t) === getTrackSource(currentTrack)
+    );
+    const prevIdx = idx <= 0 ? list.length - 1 : idx - 1;
+    activateTrack(list[prevIdx]);
+  }, [activePlaylistForAudioPlayer, currentTrack, activateTrack]);
 
   // Emit playback state to parent persistent mini-player
   useEffect(() => {
@@ -276,901 +602,1060 @@ export default function App({
     });
   }, [currentTrack, isPlaying, hasInteracted, playbackTime, playbackDuration, onPlaybackStateChange]);
 
-  // Execute external mini-player controls
+  // Execute external mini-player controls from host portfolio
   useEffect(() => {
     if (!externalControl) return;
-    const list = activePlaylistForAudioPlayer.length > 0 ? activePlaylistForAudioPlayer : TRACKS;
     if (externalControl.action === 'toggle') {
       setHasInteracted(true);
-      setIsPlaying((prev) => {
-        const next = !prev;
-        if (currentTrack?.isSuno) setIsSunoPlaying(next);
-        return next;
-      });
+      setIsPlaying((prev) => !prev);
     } else if (externalControl.action === 'stop') {
       setIsPlaying(false);
-      setIsSunoPlaying(false);
       setHasInteracted(false);
-    } else if (externalControl.action === 'next' && list.length > 0) {
-      setHasInteracted(true);
-      const idx = currentTrack ? list.findIndex((t) => t.id === currentTrack.id) : -1;
-      const nextTrack = list[(idx + 1) % list.length];
-      setCurrentTrack(nextTrack);
-      setIsPlaying(true);
-      setPlaybackTime(0);
-      setPlaybackDuration(nextTrack.durationSeconds || 0);
-      if (nextTrack.isSuno) {
-        const st = SUNO_TRACKS.find((s) => s.id === nextTrack.id);
-        if (st) {
-          setCurrentSunoTrack(st);
-          setIsSunoPlaying(true);
-        }
-      } else {
-        setIsSunoPlaying(false);
-      }
-    } else if (externalControl.action === 'prev' && list.length > 0) {
-      setHasInteracted(true);
-      const idx = currentTrack ? list.findIndex((t) => t.id === currentTrack.id) : 0;
-      const prevTrack = list[(idx - 1 + list.length) % list.length];
-      setCurrentTrack(prevTrack);
-      setIsPlaying(true);
-      setPlaybackTime(0);
-      setPlaybackDuration(prevTrack.durationSeconds || 0);
-      if (prevTrack.isSuno) {
-        const st = SUNO_TRACKS.find((s) => s.id === prevTrack.id);
-        if (st) {
-          setCurrentSunoTrack(st);
-          setIsSunoPlaying(true);
-        }
-      } else {
-        setIsSunoPlaying(false);
-      }
+    } else if (externalControl.action === 'next') {
+      handleNextInActivePlaylist();
+    } else if (externalControl.action === 'prev') {
+      handlePrevInActivePlaylist();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalControl?.nonce]);
 
+  // Quick Play All / Shuffle All (YouTube)
+  const handlePlayAll = () => {
+    if (filteredAndSortedTracks.length > 0) {
+      activateTrack(filteredAndSortedTracks[0]);
+    }
+  };
+
+  const handleShufflePlayAll = () => {
+    if (filteredAndSortedTracks.length > 0) {
+      const randomIndex = Math.floor(Math.random() * filteredAndSortedTracks.length);
+      activateTrack(filteredAndSortedTracks[randomIndex]);
+    }
+  };
+
+  const currentPageTitle = useMemo(() => {
+    if (globalSearchQuery.trim() !== '') return 'Search';
+    switch (activePage) {
+      case 'youtube':
+        return 'YouTube Gallery';
+      case 'suno':
+        return 'Suno Top Hits';
+      case 'suno-unedited':
+        return 'Unedited Vocals';
+      case 'socials':
+        return 'Socials Feed';
+      case 'favorites':
+        return 'Favorites';
+      case 'recent':
+        return 'Recently Played';
+      default:
+        return 'DomInNATEly';
+    }
+  }, [activePage, globalSearchQuery]);
+
+  const handleSelectPage = (page: ActivePage) => {
+    setActivePage(page);
+    setGlobalSearchQuery('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const showcaseTrack =
+    currentTrack ||
+    (activePage === 'suno-unedited'
+      ? sunoUneditedTracksAsStandard[0]
+      : activePage === 'suno'
+      ? sunoTracksAsStandard[0]
+      : TRACKS[0]);
+
+  const activeSunoPlaylistUrl =
+    activePage === 'suno-unedited'
+      ? sunoCatalog.uneditedInfo.url
+      : sunoCatalog.hitsInfo.url;
+
+  const isCurrentFavorite = currentTrack
+    ? isFavorite(currentTrack.id, getTrackSource(currentTrack))
+    : false;
+
   return (
     <div
-      className={`min-h-screen font-outfit transition-colors duration-200 flex flex-col ${
-        externalIsDarkMode !== undefined
-          ? 'bg-canvas text-ink'
-          : isDarkMode
-          ? 'bg-[#050505] text-white'
-          : 'bg-neutral-50 text-neutral-900'
+      className={`min-h-screen font-outfit transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#050507] text-white' : 'bg-neutral-50 text-neutral-900'
       }`}
     >
-      {/* Top Header with Band Name DomInNATEly & Dark Mode Toggle */}
-      <Header
+      {/* Sleek Fixed Left Sidebar (Desktop) & Drawer (Mobile) */}
+      <Sidebar
+        activePage={activePage}
+        onSelectPage={handleSelectPage}
+        counts={{
+          youtube: TRACKS.length,
+          suno: sunoCatalog.hitsTracks.length,
+          sunoUnedited: sunoCatalog.uneditedTracks.length,
+          favorites: favoriteTracks.length,
+          recent: recentTracks.length,
+        }}
+        sunoPlaylistUrl={activeSunoPlaylistUrl}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
-        trackCount={activePage === 'suno' ? SUNO_TRACKS.length : TRACKS.length}
-        onQuickShareAll={() => setSharingTrack(currentTrack || TRACKS[0])}
+        isSyncingSuno={isSyncingSuno}
+        sunoSyncMessage={sunoSyncMessage}
+        sunoSyncStatus={sunoSyncStatus}
+        onCheckSunoUpdates={handleCheckSunoUpdates}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        embeddedInPortfolio={isEmbedded}
+        hideThemeToggle={isEmbedded}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6 pb-36">
-        {/* Page Switcher Tabs */}
-        <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
-          <button
-            id="tab-youtube-gallery"
-            onClick={() => {
-              setActivePage('youtube');
-            }}
-            className={`px-5 py-2.5 rounded-full font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border shadow-sm ${
-              activePage === 'youtube'
-                ? 'bg-cyan-500 text-black border-cyan-400 shadow-cyan-500/25 ring-2 ring-cyan-400/40'
-                : isDarkMode
-                ? 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10 hover:text-cyan-400'
-                : 'bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-100'
-            }`}
-          >
-            <Disc className="w-4 h-4" />
-            <span>YouTube Audio Gallery ({TRACKS.length} Tracks)</span>
-          </button>
-
-          <button
-            id="tab-suno-playlist"
-            onClick={() => {
-              setActivePage('suno');
-            }}
-            className={`px-5 py-2.5 rounded-full font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border shadow-sm ${
-              activePage === 'suno'
-                ? 'bg-cyan-500 text-black border-cyan-400 shadow-cyan-500/25 ring-2 ring-cyan-400/40'
-                : isDarkMode
-                ? 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10 hover:text-cyan-400'
-                : 'bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-100'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-cyan-400" />
-            <span>Suno AI Playlist ({SUNO_TRACKS.length} Tracks)</span>
-          </button>
-        </div>
-
-        {/* Responsive Catalog Layout (with Now Playing Showcase Stage on XL screens) */}
-        <div className="xl:grid xl:grid-cols-12 xl:gap-8 items-start">
-          {/* Main Catalog Column (Sized dynamically based on right player size preference) */}
-          <div
-            className={
-              stagePlayerSize === 'sm'
-                ? 'xl:col-span-8 2xl:col-span-9 transition-all duration-300'
-                : stagePlayerSize === 'md'
-                ? 'xl:col-span-7 2xl:col-span-8 transition-all duration-300'
-                : 'xl:col-span-6 transition-all duration-300'
-            }
-          >
-            {activePage === 'suno' ? (
-              <SunoPage
-                isDarkMode={isDarkMode}
-                currentTrack={activeSunoTrack}
-                isPlaying={isPlaying && Boolean(currentTrack?.isSuno)}
-                onPlayTrack={handlePlaySunoTrack}
-                onTogglePlayPause={() => {
-                  setIsPlaying(!isPlaying);
-                  setIsSunoPlaying(!isPlaying);
-                }}
-                onTrackChange={handlePlaySunoTrack}
-                onSwitchToYouTube={() => setActivePage('youtube')}
-              />
-            ) : (
-              <>
-            {/* YouTube Playlist Hero Banner */}
-            <section
-              id="youtube-hero-banner"
-              className={`relative overflow-hidden rounded-3xl border mb-8 p-6 sm:p-8 md:p-10 transition-colors ${
-                isDarkMode
-                  ? 'bg-gradient-to-br from-neutral-900/90 via-black to-neutral-950 border-white/10 shadow-2xl'
-                  : 'bg-gradient-to-br from-red-50/70 via-white to-neutral-100 border-neutral-200 shadow-lg'
-              }`}
-            >
-              <div className="absolute -top-24 -right-24 w-96 h-96 bg-red-500/10 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-cyan-600/10 rounded-full blur-3xl pointer-events-none" />
-
-              <div className="relative z-10 flex flex-col md:flex-row items-center md:items-start gap-6 sm:gap-8">
-                {/* Playlist Artwork */}
-                <div className="relative flex-shrink-0 group">
-                  <div className="w-44 h-44 sm:w-52 sm:h-52 md:w-60 md:h-60 rounded-2xl overflow-hidden shadow-2xl border-2 border-white/10 bg-neutral-900">
-                    <img
-                      src={YOUTUBE_PLAYLIST_INFO.cover}
-                      alt={YOUTUBE_PLAYLIST_INFO.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-red-600 text-white font-mono font-bold text-[10px] tracking-wider uppercase shadow-lg shadow-red-600/30 flex items-center gap-1.5 whitespace-nowrap">
-                    <Flame className="w-3 h-3 fill-current" />
-                    <span>YouTube Top Hits</span>
-                  </div>
-                </div>
-
-                {/* Playlist Info & Meta */}
-                <div className="flex-1 text-center md:text-left flex flex-col justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 mb-3">
-                      <span className="px-3 py-1 rounded-full text-xs font-mono font-bold tracking-wider uppercase bg-red-500/15 text-red-400 border border-red-500/30 flex items-center gap-1.5">
-                        <Disc className="w-3.5 h-3.5" />
-                        <span>Official YouTube Playlist</span>
-                      </span>
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-mono border ${
-                          isDarkMode ? 'bg-white/5 border-white/10 text-white/70' : 'bg-neutral-100 border-neutral-300 text-neutral-700'
-                        }`}
-                      >
-                        {TRACKS.length} Recorded Tracks
-                      </span>
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-mono border ${
-                          isDarkMode ? 'bg-white/5 border-white/10 text-white/70' : 'bg-neutral-100 border-neutral-300 text-neutral-700'
-                        }`}
-                      >
-                        {YOUTUBE_PLAYLIST_INFO.totalDurationFormatted}
-                      </span>
-                    </div>
-
-                    <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
-                      {YOUTUBE_PLAYLIST_INFO.name}
-                    </h1>
-
-                    <div className="mt-2 flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3 text-xs sm:text-sm font-medium">
-                      <span className="text-cyan-400 font-bold">{YOUTUBE_PLAYLIST_INFO.channel}</span>
-                      <span className="opacity-40">•</span>
-                      <a
-                        href={YOUTUBE_PLAYLIST_INFO.channelUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-red-400 hover:underline flex items-center gap-1 font-mono text-xs"
-                      >
-                        <span>▶️ YouTube: @DomInNATEly</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                      <span className="opacity-40">•</span>
-                      <a
-                        href="https://www.tiktok.com/@dominnately"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-pink-400 hover:underline flex items-center gap-1 font-mono text-xs"
-                      >
-                        <span>🎵 TikTok: @dominnately</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                      <span className="opacity-40">•</span>
-                      <a
-                        href="https://nate-mina.github.io/Portfolio-CV/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-cyan-300 hover:underline flex items-center gap-1 font-mono text-xs"
-                        title="About Nate Mina - Portfolio & CV"
-                      >
-                        <span>👤 About Me</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                      <span className="opacity-40">•</span>
-                      <a
-                        href={YOUTUBE_PLAYLIST_INFO.playlistUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-xs"
-                      >
-                        <span>Open Playlist on YouTube</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-
-                    <p
-                      className={`mt-3 text-sm max-w-2xl leading-relaxed ${
-                        isDarkMode ? 'text-white/70' : 'text-neutral-600'
-                      }`}
-                    >
-                      {YOUTUBE_PLAYLIST_INFO.description} Full-length studio recordings, explosive remixes, and introspective anthems.
-                    </p>
-                  </div>
-
-                  <div className="mt-6 flex flex-wrap items-center justify-center md:justify-start gap-3">
-                    <button
-                      id="youtube-hero-play-all-btn"
-                      onClick={handlePlayAll}
-                      className="px-5 py-2.5 rounded-full bg-cyan-400 hover:bg-cyan-300 text-black font-bold text-sm flex items-center gap-2 shadow-lg shadow-cyan-400/25 transition-transform active:scale-95"
-                    >
-                      <Play className="w-4 h-4 fill-current" />
-                      <span>Play All ({TRACKS.length})</span>
-                    </button>
-
-                    <button
-                      id="youtube-hero-shuffle-btn"
-                      onClick={handleShufflePlayAll}
-                      className={`px-4 py-2.5 rounded-full border text-sm font-bold flex items-center gap-2 transition-all active:scale-95 ${
-                        isDarkMode
-                          ? 'bg-white/5 border-white/10 text-white hover:text-cyan-400 hover:border-cyan-400/40 hover:bg-white/10'
-                          : 'bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-100'
-                      }`}
-                    >
-                      <Shuffle className="w-4 h-4 text-cyan-400" />
-                      <span>Shuffle</span>
-                    </button>
-
-                    <a
-                      id="youtube-open-official-btn"
-                      href={YOUTUBE_PLAYLIST_INFO.playlistUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`px-4 py-2.5 rounded-full border text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                        isDarkMode
-                          ? 'bg-white/5 border-white/10 text-white/80 hover:text-red-400 hover:border-red-400/40 hover:bg-white/10'
-                          : 'bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-100'
-                      }`}
-                    >
-                      <Disc className="w-4 h-4 text-red-500" />
-                      <span>Open YouTube Playlist</span>
-                      <ExternalLink className="w-3.5 h-3.5 opacity-60" />
-                    </a>
-
-                    <button
-                      id="switch-to-suno-hero-btn"
-                      onClick={() => setActivePage('suno')}
-                      className={`px-4 py-2.5 rounded-full border text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                        isDarkMode
-                          ? 'bg-white/5 border-white/10 text-cyan-400 hover:bg-white/10'
-                          : 'bg-neutral-100 border-neutral-300 text-cyan-700 hover:bg-neutral-200'
-                      }`}
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>Switch to Suno Playlist ({SUNO_TRACKS.length})</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* Social Follow & Subscribe Banner */}
-            <SocialSubscribeBanner isDarkMode={isDarkMode} />
-
-        {/* Quick Actions Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-2.5">
+      {/* Right Main Column (offset by sidebar width on lg+) */}
+      <div className="lg:pl-60 min-h-screen flex flex-col">
+        {/* Streamlined Sticky Top Bar */}
+        <header
+          id="music-sub-header"
+          className="relative lg:sticky z-25 h-16 border-b border-neutral-200 dark:border-white/10 bg-white/85 dark:bg-[#050507]/85 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              id="play-all-tracks-btn"
-              onClick={handlePlayAll}
-              className="px-4 py-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-cyan-500/25 transition-all active:scale-95"
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="lg:hidden p-2 -ml-2 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
+              aria-label="Open navigation menu"
             >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Play All</span>
+              <Menu className="w-5 h-5" />
             </button>
-
-            <button
-              id="shuffle-all-tracks-btn"
-              onClick={handleShufflePlayAll}
-              className={`px-3.5 py-2 rounded-full border text-xs sm:text-sm font-bold flex items-center gap-2 transition-all active:scale-95 ${
-                isDarkMode
-                  ? 'bg-white/5 border-white/10 text-white hover:text-cyan-400 hover:border-cyan-400/40'
-                  : 'bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-100'
-              }`}
-            >
-              <Shuffle className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Shuffle</span>
-            </button>
+            <span className="text-sm font-semibold text-neutral-900 dark:text-white truncate">
+              {currentPageTitle}
+            </span>
           </div>
 
-          {/* View mode toggle (Grid / List) */}
-          <div
-            className={`flex items-center gap-1.5 p-1 rounded-full border ${
-              isDarkMode ? 'border-white/10 bg-white/5' : 'border-neutral-300 bg-neutral-100'
-            }`}
-          >
+          {/* Global Search across YouTube + both Suno playlists */}
+          <div className="flex-1 max-w-md relative">
+            <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={globalSearchInputRef}
+              id="global-search-input"
+              type="text"
+              value={globalSearchQuery}
+              onChange={(e) => setGlobalSearchQuery(e.target.value)}
+              placeholder="Search all songs and lyrics... ( / )"
+              className="w-full h-9 pl-9 pr-8 rounded-lg border border-neutral-200 dark:border-white/10 bg-neutral-100/80 dark:bg-white/5 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none focus:border-cyan-500 dark:focus:border-cyan-400 transition-colors"
+              aria-label="Search across YouTube and both Suno playlists"
+            />
+            {globalSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setGlobalSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-neutral-400 hover:text-neutral-800 dark:hover:text-white"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Compact Top-Right Actions */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              id="view-mode-grid"
-              onClick={() => setViewMode('grid')}
-              className={`p-1.5 px-2.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                viewMode === 'grid'
-                  ? 'bg-cyan-500 text-black shadow-md shadow-cyan-500/20'
-                  : isDarkMode
-                  ? 'text-white/60 hover:text-white'
-                  : 'text-neutral-600 hover:text-black'
-              }`}
-              title="Grid View"
-              aria-label="Grid View"
+              id="header-focus-view-btn"
+              type="button"
+              onClick={() => setIsFocusOpen(true)}
+              className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-xs font-medium text-neutral-800 dark:text-neutral-100 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              title="Open Fullscreen Focus View"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Grid</span>
+              <Maximize2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              <span className="hidden sm:inline">Focus View</span>
             </button>
             <button
-              id="view-mode-list"
-              onClick={() => setViewMode('list')}
-              className={`p-1.5 px-2.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                viewMode === 'list'
-                  ? 'bg-cyan-500 text-black shadow-md shadow-cyan-500/20'
-                  : isDarkMode
-                  ? 'text-white/60 hover:text-white'
-                  : 'text-neutral-600 hover:text-black'
-              }`}
-              title="List View"
-              aria-label="List View"
+              id="header-share-btn"
+              type="button"
+              onClick={() => setSharingTrack(currentTrack || TRACKS[0])}
+              className="h-9 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              title="Share current song"
             >
-              <List className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">List</span>
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Share</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Sorting, Search & Filter Controls */}
-        <SortingAndFilter
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          sortField={sortField}
-          onSortChange={setSortField}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-          totalResults={filteredAndSortedTracks.length}
-          totalTracks={TRACKS.length}
-          isDarkMode={isDarkMode}
-        />
-
-        {filteredAndSortedTracks.length > 0 ? (
-              viewMode === 'grid' ? (
-                <div
-                  id="tracks-grid-container"
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-                >
-                  {filteredAndSortedTracks.map((track) => (
-                    <TrackCard
-                      key={`${track.id}-${track.index}`}
-                      track={track}
-                      isPlaying={isPlaying}
-                      isCurrentTrack={currentTrack?.id === track.id}
-                      onPlay={handlePlayTrack}
-                      onOpenShare={(t) => setSharingTrack(t)}
-                      onOpenDetails={(t) => setDetailedTrack(t)}
-                      onOpenLyrics={(t) => setLyricsTrack(t)}
-                      isDarkMode={isDarkMode}
-                    />
-                  ))}
-                </div>
+        {/* Main Content Area */}
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-36">
+          <div className="xl:grid xl:grid-cols-12 xl:gap-8 items-start">
+            {/* Primary Column */}
+            <div
+              className={
+                stagePlayerSize === 'sm'
+                  ? 'xl:col-span-8 2xl:col-span-9 transition-all duration-300'
+                  : stagePlayerSize === 'md'
+                  ? 'xl:col-span-7 2xl:col-span-8 transition-all duration-300'
+                  : 'xl:col-span-6 transition-all duration-300'
+              }
+            >
+              {globalSearchQuery.trim() !== '' ? (
+                <GlobalSearchResults
+                  query={globalSearchQuery.trim()}
+                  groups={globalSearchGroups}
+                  currentTrack={currentTrack}
+                  isPlaying={isPlaying}
+                  isFavorite={isFavorite}
+                  onPlayTrack={handlePlayTrack}
+                  onToggleFavorite={toggleFavorite}
+                  onOpenLyrics={(t) => setLyricsTrack(t)}
+                  onOpenShare={(t) => setSharingTrack(t)}
+                  onClearSearch={() => setGlobalSearchQuery('')}
+                />
+              ) : activePage === 'favorites' ? (
+                <LibraryCollectionView
+                  mode="favorites"
+                  tracks={favoriteTracks}
+                  currentTrack={currentTrack}
+                  isPlaying={isPlaying}
+                  isFavorite={isFavorite}
+                  onPlayTrack={handlePlayTrack}
+                  onPlayAll={() => favoriteTracks[0] && activateTrack(favoriteTracks[0])}
+                  onShuffle={() => {
+                    if (favoriteTracks.length > 0) {
+                      activateTrack(
+                        favoriteTracks[Math.floor(Math.random() * favoriteTracks.length)]
+                      );
+                    }
+                  }}
+                  onToggleFavorite={toggleFavorite}
+                  onOpenLyrics={(t) => setLyricsTrack(t)}
+                  onOpenShare={(t) => setSharingTrack(t)}
+                  onClearCollection={clearFavorites}
+                  onBrowseYouTube={() => handleSelectPage('youtube')}
+                />
+              ) : activePage === 'recent' ? (
+                <LibraryCollectionView
+                  mode="recent"
+                  tracks={recentTracks}
+                  currentTrack={currentTrack}
+                  isPlaying={isPlaying}
+                  isFavorite={isFavorite}
+                  onPlayTrack={handlePlayTrack}
+                  onPlayAll={() => recentTracks[0] && activateTrack(recentTracks[0])}
+                  onShuffle={() => {
+                    if (recentTracks.length > 0) {
+                      activateTrack(
+                        recentTracks[Math.floor(Math.random() * recentTracks.length)]
+                      );
+                    }
+                  }}
+                  onToggleFavorite={toggleFavorite}
+                  onOpenLyrics={(t) => setLyricsTrack(t)}
+                  onOpenShare={(t) => setSharingTrack(t)}
+                  onClearCollection={clearRecent}
+                  onBrowseYouTube={() => handleSelectPage('youtube')}
+                />
+              ) : activePage === 'socials' ? (
+                <SocialsFeedPage
+                  isDarkMode={isDarkMode}
+                  onSwitchToYouTube={() => handleSelectPage('youtube')}
+                  onSwitchToSuno={() => handleSelectPage('suno')}
+                />
+              ) : activePage === 'suno' || activePage === 'suno-unedited' ? (
+                <SunoPage
+                  isDarkMode={isDarkMode}
+                  playlistKey={activePage}
+                  playlistInfo={
+                    activePage === 'suno-unedited'
+                      ? sunoCatalog.uneditedInfo
+                      : sunoCatalog.hitsInfo
+                  }
+                  tracks={
+                    activePage === 'suno-unedited'
+                      ? sunoCatalog.uneditedTracks
+                      : sunoCatalog.hitsTracks
+                  }
+                  currentTrack={activeSunoTrack}
+                  isPlaying={isPlaying && Boolean(currentTrack?.isSuno)}
+                  onPlayTrack={(st) => handlePlaySunoTrack(st, activePage)}
+                  onTogglePlayPause={() => setIsPlaying((prev) => !prev)}
+                  onTrackChange={(st) => handlePlaySunoTrack(st, activePage)}
+                  onSwitchSunoPlaylist={(key) => handleSelectPage(key)}
+                  isFavorite={isFavorite}
+                  onToggleFavorite={(st) => toggleFavorite(st.id, activePage)}
+                  onCheckSunoUpdates={handleCheckSunoUpdates}
+                  isSyncingSuno={isSyncingSuno}
+                  otherPlaylistLabel={
+                    activePage === 'suno'
+                      ? sunoCatalog.uneditedInfo.name
+                      : sunoCatalog.hitsInfo.name
+                  }
+                  otherPlaylistCount={
+                    activePage === 'suno'
+                      ? sunoCatalog.uneditedTracks.length
+                      : sunoCatalog.hitsTracks.length
+                  }
+                />
               ) : (
-                /* Compact Immersive List View */
-                <div id="tracks-list-container" className="flex flex-col gap-2.5">
-                  {/* Table Column Header matching Immersive UI */}
-                  <div
-                    className={`grid grid-cols-12 text-[10px] uppercase tracking-[0.2em] font-bold px-4 py-2 ${
-                      isDarkMode ? 'text-white/40' : 'text-neutral-500'
+                <>
+                  {/* Streamlined YouTube Playlist Hero Banner */}
+                  <section
+                    id="youtube-hero-banner"
+                    className={`relative overflow-hidden rounded-2xl border mb-7 p-6 sm:p-8 transition-colors ${
+                      isDarkMode
+                        ? 'bg-gradient-to-br from-neutral-900/90 via-[#0a0a0d] to-neutral-950 border-white/10 shadow-xl'
+                        : 'bg-gradient-to-br from-red-50/60 via-white to-neutral-50 border-neutral-200 shadow-sm'
                     }`}
                   >
-                    <div className="col-span-7 sm:col-span-6">Track Info</div>
-                    <div className="hidden sm:block sm:col-span-3">Category</div>
-                    <div className="col-span-3 sm:col-span-2">Duration</div>
-                    <div className="col-span-2 sm:col-span-1 text-right">Share</div>
+                    <div className="relative z-10 flex flex-col md:flex-row items-center md:items-start gap-6 sm:gap-8">
+                      {/* Playlist Artwork */}
+                      <div className="relative shrink-0">
+                        <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-xl overflow-hidden shadow-xl border border-white/10 bg-neutral-900">
+                          <img
+                            src={YOUTUBE_PLAYLIST_INFO.cover}
+                            alt={YOUTUBE_PLAYLIST_INFO.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Playlist Info & Actions */}
+                      <div className="flex-1 text-center md:text-left flex flex-col justify-between min-w-0">
+                        <div>
+                          <p
+                            className={`text-xs font-medium mb-2 ${
+                              isDarkMode ? 'text-red-400' : 'text-red-600'
+                            }`}
+                          >
+                            <span>Official YouTube Playlist</span>
+                            <span aria-hidden="true" className="mx-1.5 opacity-50">
+                              ·
+                            </span>
+                            <span
+                              className={`font-mono tabular-nums ${
+                                isDarkMode ? 'text-white/70' : 'text-neutral-600'
+                              }`}
+                            >
+                              {TRACKS.length} tracks
+                            </span>
+                            <span aria-hidden="true" className="mx-1.5 opacity-50">
+                              ·
+                            </span>
+                            <span
+                              className={`font-mono tabular-nums ${
+                                isDarkMode ? 'text-white/70' : 'text-neutral-600'
+                              }`}
+                            >
+                              {YOUTUBE_PLAYLIST_INFO.totalDurationFormatted}
+                            </span>
+                          </p>
+
+                          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
+                            {YOUTUBE_PLAYLIST_INFO.name}
+                          </h1>
+
+                          <p
+                            className={`mt-1.5 text-sm font-medium ${
+                              isDarkMode ? 'text-white/75' : 'text-neutral-700'
+                            }`}
+                          >
+                            {YOUTUBE_PLAYLIST_INFO.channel}
+                          </p>
+
+                          <p
+                            className={`mt-3 text-sm max-w-2xl leading-relaxed ${
+                              isDarkMode ? 'text-white/65' : 'text-neutral-600'
+                            }`}
+                          >
+                            {YOUTUBE_PLAYLIST_INFO.description} Full-length studio recordings,
+                            explosive remixes, and introspective anthems.
+                          </p>
+                        </div>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                          <button
+                            id="youtube-hero-play-all-btn"
+                            type="button"
+                            onClick={handlePlayAll}
+                            className="px-5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-black font-semibold text-sm flex items-center gap-2 transition-colors active:scale-95 whitespace-nowrap"
+                          >
+                            <Play className="w-4 h-4 fill-current" />
+                            <span>Play All</span>
+                          </button>
+
+                          <button
+                            id="youtube-hero-shuffle-btn"
+                            type="button"
+                            onClick={handleShufflePlayAll}
+                            className={`px-4 py-2 rounded-lg border text-sm font-medium flex items-center gap-2 transition-colors active:scale-95 whitespace-nowrap ${
+                              isDarkMode
+                                ? 'bg-white/5 border-white/10 text-white hover:text-cyan-300 hover:bg-white/10'
+                                : 'bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-100'
+                            }`}
+                          >
+                            <Shuffle className="w-4 h-4 text-cyan-400" />
+                            <span>Shuffle</span>
+                          </button>
+
+                          <a
+                            id="youtube-open-official-btn"
+                            href={YOUTUBE_PLAYLIST_INFO.playlistUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`px-4 py-2 rounded-lg border text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                              isDarkMode
+                                ? 'bg-white/5 border-white/10 text-white/80 hover:text-red-400 hover:bg-white/10'
+                                : 'bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-100'
+                            }`}
+                          >
+                            <span>Open YouTube Playlist</span>
+                            <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* View Mode Header */}
+                  <div className="flex items-center justify-between gap-3 mb-4">
+                    <p
+                      className={`text-sm font-medium tabular-nums ${
+                        isDarkMode ? 'text-white/60' : 'text-neutral-600'
+                      }`}
+                    >
+                      Showing {filteredAndSortedTracks.length} of {TRACKS.length} tracks
+                    </p>
+
+                    <div
+                      className={`flex items-center gap-1 p-1 rounded-lg border ${
+                        isDarkMode
+                          ? 'border-white/10 bg-white/5'
+                          : 'border-neutral-200 bg-neutral-100'
+                      }`}
+                    >
+                      <button
+                        id="view-mode-grid"
+                        type="button"
+                        onClick={() => setViewMode('grid')}
+                        className={`p-1.5 px-2.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                          viewMode === 'grid'
+                            ? 'bg-cyan-500 text-black font-semibold'
+                            : isDarkMode
+                            ? 'text-white/60 hover:text-white'
+                            : 'text-neutral-600 hover:text-black'
+                        }`}
+                        aria-label="Grid View"
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Grid</span>
+                      </button>
+                      <button
+                        id="view-mode-list"
+                        type="button"
+                        onClick={() => setViewMode('list')}
+                        className={`p-1.5 px-2.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                          viewMode === 'list'
+                            ? 'bg-cyan-500 text-black font-semibold'
+                            : isDarkMode
+                            ? 'text-white/60 hover:text-white'
+                            : 'text-neutral-600 hover:text-black'
+                        }`}
+                        aria-label="List View"
+                      >
+                        <List className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">List</span>
+                      </button>
+                    </div>
                   </div>
 
-                  {filteredAndSortedTracks.map((track) => {
-                    const isCurrent = currentTrack?.id === track.id;
-                    return (
+                  {/* Sorting, Search & Filter Controls */}
+                  <SortingAndFilter
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    sortField={sortField}
+                    onSortChange={setSortField}
+                    selectedCategory={selectedCategory}
+                    onCategoryChange={setSelectedCategory}
+                    totalResults={filteredAndSortedTracks.length}
+                    totalTracks={TRACKS.length}
+                    isDarkMode={isDarkMode}
+                  />
+
+                  {filteredAndSortedTracks.length > 0 ? (
+                    viewMode === 'grid' ? (
                       <div
-                        key={`${track.id}-${track.index}`}
-                        id={`track-list-item-${track.id}`}
-                        onClick={() => handlePlayTrack(track)}
-                        className={`group p-3 sm:p-3.5 rounded-xl border transition-all flex items-center justify-between cursor-pointer ${
-                          isCurrent
-                            ? isDarkMode
-                              ? 'bg-white/10 border-cyan-400/80 shadow-lg shadow-cyan-950/30 ring-1 ring-cyan-400/30'
-                              : 'bg-cyan-50/50 border-cyan-400 text-cyan-900 shadow-xs'
-                            : isDarkMode
-                            ? 'bg-white/5 hover:bg-white/10 border-white/5 hover:border-white/15 text-white'
-                            : 'bg-white hover:bg-neutral-50 border-neutral-200 text-neutral-900 shadow-xs'
+                        id="tracks-grid-container"
+                        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                      >
+                        {filteredAndSortedTracks.map((track) => (
+                          <TrackCard
+                            key={`${track.id}-${track.index}`}
+                            track={track}
+                            isPlaying={isPlaying}
+                            isCurrentTrack={
+                              currentTrack?.id === track.id &&
+                              getTrackSource(currentTrack) === 'youtube'
+                            }
+                            isFavorite={isFavorite(track.id, 'youtube')}
+                            onToggleFavorite={(t) => toggleFavorite(t.id, 'youtube')}
+                            onPlay={handlePlayTrack}
+                            onOpenShare={(t) => setSharingTrack(t)}
+                            onOpenDetails={(t) => setDetailedTrack(t)}
+                            onOpenLyrics={(t) => setLyricsTrack(t)}
+                            isDarkMode={isDarkMode}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div
+                        id="tracks-list-container"
+                        className={`divide-y border rounded-xl overflow-hidden ${
+                          isDarkMode
+                            ? 'divide-white/10 border-white/10 bg-[#0d0d10]'
+                            : 'divide-neutral-200 border-neutral-200 bg-white'
                         }`}
                       >
-                        <div className="grid grid-cols-12 w-full items-center gap-2">
-                          {/* Col: Track Info (Thumbnail, Play button, Title) */}
-                          <div className="col-span-7 sm:col-span-6 flex items-center gap-3 min-w-0">
-                            {/* Gradient Index Badge */}
-                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-600 to-purple-700 flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs">
-                              {track.index.toString().padStart(2, '0')}
+                        {filteredAndSortedTracks.map((track) => {
+                          const isCurrent =
+                            currentTrack?.id === track.id &&
+                            getTrackSource(currentTrack) === 'youtube';
+                          const fav = isFavorite(track.id, 'youtube');
+                          return (
+                            <div
+                              key={`${track.id}-${track.index}`}
+                              id={`track-list-item-${track.id}`}
+                              onClick={() => handlePlayTrack(track)}
+                              className={`group px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                                isCurrent
+                                  ? isDarkMode
+                                    ? 'bg-cyan-500/12'
+                                    : 'bg-cyan-50'
+                                  : isDarkMode
+                                  ? 'hover:bg-white/5'
+                                  : 'hover:bg-neutral-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <span className="w-6 text-center font-mono tabular-nums text-xs text-neutral-400 shrink-0">
+                                  {isCurrent && isPlaying ? '▶' : track.index}
+                                </span>
+                                <img
+                                  src={track.thumbnail}
+                                  alt={track.title}
+                                  className="w-12 h-8 rounded-md object-cover border border-white/10 shrink-0 hidden sm:block"
+                                  referrerPolicy="no-referrer"
+                                />
+                                <div className="min-w-0">
+                                  <h4
+                                    className={`font-semibold text-sm truncate transition-colors ${
+                                      isCurrent
+                                        ? 'text-cyan-600 dark:text-cyan-300'
+                                        : 'group-hover:text-cyan-600 dark:group-hover:text-cyan-300'
+                                    }`}
+                                  >
+                                    {track.title}
+                                  </h4>
+                                  <p
+                                    className={`text-xs truncate ${
+                                      isDarkMode ? 'text-white/50' : 'text-neutral-500'
+                                    }`}
+                                  >
+                                    {track.artist}
+                                    <span aria-hidden="true"> · </span>
+                                    <span className="capitalize">{track.category}</span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="hidden sm:inline text-xs font-mono tabular-nums text-neutral-500 dark:text-neutral-400 mr-2">
+                                  {track.duration}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleFavorite(track.id, 'youtube');
+                                  }}
+                                  className={`p-2 rounded-lg transition-colors ${
+                                    fav
+                                      ? 'text-rose-500'
+                                      : 'text-neutral-400 hover:text-rose-500 hover:bg-neutral-100 dark:hover:bg-white/10'
+                                  }`}
+                                  aria-label={
+                                    fav
+                                      ? `Remove ${track.title} from favorites`
+                                      : `Favorite ${track.title}`
+                                  }
+                                >
+                                  <Heart className={`w-4 h-4 ${fav ? 'fill-current' : ''}`} />
+                                </button>
+                                <button
+                                  id={`list-lyrics-btn-${track.id}`}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setLyricsTrack(track);
+                                  }}
+                                  className="p-2 rounded-lg text-neutral-400 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
+                                  aria-label={`View lyrics for ${track.title}`}
+                                >
+                                  <FileText className="w-4 h-4" />
+                                </button>
+                                <button
+                                  id={`list-share-btn-${track.id}`}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSharingTrack(track);
+                                  }}
+                                  className="p-2 rounded-lg text-neutral-400 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
+                                  aria-label={`Share ${track.title}`}
+                                >
+                                  <Share2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : (
+                    <div
+                      id="empty-tracks-state"
+                      className={`rounded-2xl border p-12 text-center my-6 ${
+                        isDarkMode
+                          ? 'bg-white/5 border-white/10'
+                          : 'bg-white border-neutral-200'
+                      }`}
+                    >
+                      <Music className="w-10 h-10 mx-auto mb-3 text-cyan-400 opacity-80" />
+                      <h3 className="text-base font-bold">No tracks matched your search</h3>
+                      <p
+                        className={`text-xs mt-1 max-w-sm mx-auto ${
+                          isDarkMode ? 'text-white/50' : 'text-neutral-600'
+                        }`}
+                      >
+                        Try clearing your search query or selecting &ldquo;All Tracks&rdquo; to
+                        view the complete catalog.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSelectedCategory('all');
+                          setSortField('playlist');
+                        }}
+                        className="mt-4 px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-semibold transition-colors"
+                      >
+                        Reset Filters
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
 
-                            {/* Thumbnail */}
-                            <img
-                              src={track.thumbnail}
-                              alt={track.title}
-                              className="w-12 h-8 rounded-lg object-cover border border-white/10 shrink-0 hidden sm:block"
-                              referrerPolicy="no-referrer"
-                            />
+            {/* Right Column: Desktop XL Stage Mode (with Canvas Frequency Visualizer) */}
+            {showcaseTrack && isDesktopXL && (
+              <aside
+                id="immersive-now-playing-stage-container"
+                className={`hidden xl:flex ${
+                  stagePlayerSize === 'sm'
+                    ? 'xl:col-span-4 2xl:col-span-3'
+                    : stagePlayerSize === 'md'
+                    ? 'xl:col-span-5 2xl:col-span-4'
+                    : 'xl:col-span-6'
+                } sticky top-20 transition-all duration-300 justify-end`}
+              >
+                <div
+                  id="immersive-now-playing-stage"
+                  className={`w-full rounded-2xl border ${
+                    stagePlayerSize === 'sm'
+                      ? 'p-4 max-w-[330px]'
+                      : stagePlayerSize === 'md'
+                      ? 'p-5 max-w-[400px]'
+                      : 'p-5 max-w-[490px]'
+                  } ml-auto flex flex-col backdrop-blur-xl transition-all shadow-xl relative overflow-hidden ${
+                    isDarkMode
+                      ? 'bg-[#0b0b0f]/95 border-white/10 text-white'
+                      : 'bg-white border-neutral-200 text-neutral-900'
+                  }`}
+                >
+                  {/* Stage Controls */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 w-full mb-3 z-20">
+                    <span className="text-xs font-semibold text-cyan-600 dark:text-cyan-400">
+                      {isPlaying && currentTrack?.id === showcaseTrack.id
+                        ? 'Now Playing'
+                        : 'Stage Mode'}
+                    </span>
 
-                            <div className="min-w-0">
-                              <h4
-                                className={`font-bold text-xs sm:text-sm truncate transition-colors ${
-                                  isCurrent
-                                    ? 'text-cyan-400'
-                                    : 'group-hover:text-cyan-400'
-                                }`}
-                              >
-                                {track.title}
-                              </h4>
-                              <p className={`text-[11px] truncate ${isDarkMode ? 'text-white/50' : 'text-neutral-500'}`}>
-                                {track.artist}
-                              </p>
-                            </div>
-                          </div>
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className={`flex items-center p-0.5 rounded-lg border text-xs ${
+                          isDarkMode
+                            ? 'bg-black/50 border-white/10'
+                            : 'bg-neutral-100 border-neutral-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setStageMode('video')}
+                          className={`px-2 py-1 rounded-md font-medium text-xs flex items-center gap-1 transition-colors ${
+                            stageMode === 'video'
+                              ? 'bg-cyan-500 text-black font-semibold'
+                              : isDarkMode
+                              ? 'text-white/60 hover:text-white'
+                              : 'text-neutral-600 hover:text-black'
+                          }`}
+                          title="Watch Music Video"
+                        >
+                          <Tv className="w-3 h-3" />
+                          <span className={stagePlayerSize === 'sm' ? 'sr-only' : ''}>
+                            Video
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStageMode('lyrics')}
+                          className={`px-2 py-1 rounded-md font-medium text-xs flex items-center gap-1 transition-colors ${
+                            stageMode === 'lyrics'
+                              ? 'bg-cyan-500 text-black font-semibold'
+                              : isDarkMode
+                              ? 'text-white/60 hover:text-white'
+                              : 'text-neutral-600 hover:text-black'
+                          }`}
+                          title="View Lyrics"
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span className={stagePlayerSize === 'sm' ? 'sr-only' : ''}>
+                            Lyrics
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStageMode('artwork')}
+                          className={`px-2 py-1 rounded-md font-medium text-xs flex items-center gap-1 transition-colors ${
+                            stageMode === 'artwork'
+                              ? 'bg-cyan-500 text-black font-semibold'
+                              : isDarkMode
+                              ? 'text-white/60 hover:text-white'
+                              : 'text-neutral-600 hover:text-black'
+                          }`}
+                          title="View Artwork"
+                        >
+                          <Disc className="w-3 h-3" />
+                          <span className={stagePlayerSize === 'sm' ? 'sr-only' : ''}>Art</span>
+                        </button>
+                      </div>
 
-                          {/* Col: Category */}
-                          <div className="hidden sm:block sm:col-span-3">
-                            <span
-                              className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded-full border ${
-                                isDarkMode
-                                  ? 'bg-white/5 border-white/10 text-white/60'
-                                  : 'bg-neutral-100 border-neutral-300 text-neutral-600'
-                              }`}
-                            >
-                              {track.category}
-                            </span>
-                          </div>
+                      <div
+                        className={`flex items-center p-0.5 rounded-lg border ${
+                          isDarkMode
+                            ? 'bg-black/50 border-white/10'
+                            : 'bg-neutral-100 border-neutral-200'
+                        }`}
+                        title="Adjust player size"
+                      >
+                        {(['sm', 'md', 'lg'] as const).map((sz) => (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => handleStageSizeChange(sz)}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase transition-colors ${
+                              stagePlayerSize === sz
+                                ? 'bg-cyan-500 text-black'
+                                : isDarkMode
+                                ? 'text-white/50 hover:text-white'
+                                : 'text-neutral-500 hover:text-black'
+                            }`}
+                            aria-label={`Set stage size to ${sz}`}
+                          >
+                            {sz[0]}
+                          </button>
+                        ))}
+                      </div>
 
-                          {/* Col: Duration */}
-                          <div className="col-span-3 sm:col-span-2">
-                            <span className="text-xs font-mono text-cyan-400 font-bold">
-                              {track.duration}
-                            </span>
-                          </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsFocusOpen(true)}
+                        className={`p-1.5 rounded-lg border transition-colors ${
+                          isDarkMode
+                            ? 'bg-black/50 border-white/10 text-white/75 hover:text-cyan-400'
+                            : 'bg-neutral-100 border-neutral-200 text-neutral-700 hover:text-cyan-600'
+                        }`}
+                        title="Open Fullscreen Focus View"
+                        aria-label="Open Fullscreen Focus View"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
 
-                          {/* Col: Actions */}
-                          <div className="col-span-2 sm:col-span-1 flex items-center justify-end gap-1">
+                  {/* Main Visual Area (omit ShowcaseVideoPlayer while Focus View is open to prevent duplicate playback) */}
+                  <div className="relative w-full mb-3.5 z-10">
+                    {!isFocusOpen && (
+                      <div className={stageMode === 'video' ? 'block' : 'hidden'}>
+                        <ShowcaseVideoPlayer
+                          track={showcaseTrack}
+                          isPlaying={isPlaying && currentTrack?.id === showcaseTrack.id}
+                          onPlay={(track) => {
+                            if (currentTrack?.id === track.id) {
+                              setIsPlaying(true);
+                            } else {
+                              activateTrack(track);
+                            }
+                          }}
+                          onPause={() => setIsPlaying(false)}
+                          onEnded={handleNextInActivePlaylist}
+                          isDarkMode={isDarkMode}
+                          size={stagePlayerSize}
+                          volume={masterVolume}
+                          isMuted={isMasterMuted}
+                          onTimeUpdate={handleTimeUpdate}
+                          seekTarget={seekTarget}
+                          onSeekHandled={() => setSeekTarget(null)}
+                        />
+                      </div>
+                    )}
+
+                    {isFocusOpen && stageMode === 'video' && (
+                      <div className="w-full aspect-video rounded-xl border border-white/10 bg-neutral-900/60 flex flex-col items-center justify-center text-xs text-white/60 gap-2">
+                        <Maximize2 className="w-5 h-5 text-cyan-400" />
+                        <span>Playing in Focus View</span>
+                      </div>
+                    )}
+
+                    {stageMode === 'lyrics' && (
+                      <div
+                        className={`w-full p-3.5 rounded-xl border ${
+                          isDarkMode
+                            ? 'border-white/10 bg-neutral-900/80'
+                            : 'border-neutral-200 bg-neutral-50'
+                        }`}
+                      >
+                        <LyricsViewer
+                          lyrics={getTrackLyrics(showcaseTrack)}
+                          title={showcaseTrack.title}
+                          artist={showcaseTrack.artist}
+                          isDarkMode={isDarkMode}
+                          maxHeight="max-h-[400px]"
+                        />
+                      </div>
+                    )}
+
+                    {stageMode === 'artwork' && (
+                      <div className="relative w-full aspect-square group">
+                        <div className="relative z-10 w-full h-full bg-black border border-white/15 rounded-xl overflow-hidden shadow-lg">
+                          <img
+                            src={showcaseTrack.thumbnail}
+                            alt={showcaseTrack.title}
+                            className={`w-full h-full object-cover ${
+                              isPlaying && currentTrack?.id === showcaseTrack.id
+                                ? 'animate-ken-burns'
+                                : ''
+                            }`}
+                            referrerPolicy="no-referrer"
+                          />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                             <button
-                              id={`list-lyrics-btn-${track.id}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setLyricsTrack(track);
-                              }}
-                              className={`p-1.5 rounded-md transition-colors ${
-                                isDarkMode
-                                  ? 'text-white/50 hover:text-cyan-400 hover:bg-white/10'
-                                  : 'text-neutral-500 hover:text-black hover:bg-neutral-200'
-                              }`}
-                              title="View Full Lyrics"
-                              aria-label={`View lyrics for ${track.title}`}
+                              type="button"
+                              onClick={() => handlePlayTrack(showcaseTrack)}
+                              className="w-12 h-12 rounded-full bg-cyan-400 text-black flex items-center justify-center shadow-xl hover:scale-105 transition-transform"
+                              aria-label="Toggle playback"
                             >
-                              <FileText className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              id={`list-share-btn-${track.id}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSharingTrack(track);
-                              }}
-                              className={`p-1.5 rounded-md transition-colors ${
-                                isDarkMode
-                                  ? 'text-white/50 hover:text-cyan-400 hover:bg-white/10'
-                                  : 'text-neutral-500 hover:text-black hover:bg-neutral-200'
-                              }`}
-                              title="Share Track"
-                              aria-label={`Share ${track.title}`}
-                            >
-                              <Share2 className="w-3.5 h-3.5" />
+                              {isPlaying && currentTrack?.id === showcaseTrack.id ? (
+                                <Pause className="w-5 h-5 fill-current" />
+                              ) : (
+                                <Play className="w-5 h-5 fill-current translate-x-0.5" />
+                              )}
                             </button>
                           </div>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )
-            ) : (
-              /* Empty Search State */
-              <div
-                id="empty-tracks-state"
-                className={`rounded-2xl border p-12 text-center my-6 backdrop-blur-md ${
-                  isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-neutral-200'
-                }`}
-              >
-                <Music className="w-10 h-10 mx-auto mb-3 text-cyan-400 opacity-80" />
-                <h3 className="text-base font-bold">No tracks matched your search</h3>
-                <p className={`text-xs mt-1 max-w-sm mx-auto ${isDarkMode ? 'text-white/50' : 'text-neutral-600'}`}>
-                  Try clearing your search query or selecting "All Tracks" to view the complete catalog.
-                </p>
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedCategory('all');
-                    setSortField('playlist');
-                  }}
-                  className="mt-4 px-4 py-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold uppercase tracking-wider transition-all"
-                >
-                  Reset Filters
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Right Column: Immersive UI Now Playing Showcase Stage (Desktop XL) */}
-      {(() => {
-        const showcaseTrack = currentTrack || (activePage === 'suno' ? sunoTracksAsStandard[0] : TRACKS[0]);
-        if (!showcaseTrack) return null;
-        return (
-          <aside
-            className={`hidden xl:block ${
-              stagePlayerSize === 'sm'
-                ? 'xl:col-span-4 2xl:col-span-3'
-                : stagePlayerSize === 'md'
-                ? 'xl:col-span-5 2xl:col-span-4'
-                : 'xl:col-span-6'
-            } sticky transition-all duration-300 flex justify-end`}
-          >
-            <div
-              id="immersive-now-playing-stage"
-              className={`w-full rounded-3xl border ${
-                stagePlayerSize === 'sm'
-                  ? 'p-3.5 sm:p-4 max-w-[320px]'
-                  : stagePlayerSize === 'md'
-                  ? 'p-4 sm:p-5 max-w-[400px]'
-                  : 'p-5 sm:p-6 max-w-[490px]'
-              } ml-auto flex flex-col items-center justify-center backdrop-blur-xl transition-all shadow-2xl relative overflow-hidden ${
-                isDarkMode
-                  ? 'bg-black/60 border-white/10 text-white'
-                  : 'bg-white/95 border-neutral-200 text-neutral-900'
-              }`}
-            >
-              {/* Ambient Cyan Pulse Glow from Design */}
-              <div className="absolute -top-10 -right-10 w-48 h-48 bg-cyan-500/15 blur-[60px] rounded-full pointer-events-none animate-pulse" />
-              <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-purple-600/15 blur-[60px] rounded-full pointer-events-none" />
-
-              {/* Stage Mode Tabs & Size Adjuster Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-2 w-full mb-3 z-20">
-                <div className="flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-cyan-400 animate-ping' : 'bg-white/30'}`} />
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider uppercase text-cyan-400">
-                    {isPlaying ? 'Live Stage' : 'Now Playing'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {/* Mode Tabs */}
-                  <div className="flex items-center bg-black/50 p-0.5 rounded-xl border border-white/10 text-xs">
-                    <button
-                      onClick={() => setStageMode('video')}
-                      className={`px-2 py-1 rounded-lg font-bold text-xs flex items-center gap-1 transition-all ${
-                        stageMode === 'video'
-                          ? 'bg-cyan-500 text-black shadow-md shadow-cyan-500/25'
-                          : 'text-white/60 hover:text-white'
-                      }`}
-                      title="Watch Music Video"
-                    >
-                      <Tv className="w-3 h-3" />
-                      <span className={stagePlayerSize === 'sm' ? 'hidden sm:inline text-[11px]' : 'text-xs'}>Video</span>
-                    </button>
-                    <button
-                      onClick={() => setStageMode('lyrics')}
-                      className={`px-2 py-1 rounded-lg font-bold text-xs flex items-center gap-1 transition-all ${
-                        stageMode === 'lyrics'
-                          ? 'bg-cyan-500 text-black shadow-md shadow-cyan-500/25'
-                          : 'text-white/60 hover:text-white'
-                      }`}
-                      title="View Full Lyrics"
-                    >
-                      <FileText className="w-3 h-3" />
-                      <span className={stagePlayerSize === 'sm' ? 'hidden sm:inline text-[11px]' : 'text-xs'}>Lyrics</span>
-                    </button>
-                    <button
-                      onClick={() => setStageMode('artwork')}
-                      className={`px-2 py-1 rounded-lg font-bold text-xs flex items-center gap-1 transition-all ${
-                        stageMode === 'artwork'
-                          ? 'bg-cyan-500 text-black shadow-md shadow-cyan-500/25'
-                          : 'text-white/60 hover:text-white'
-                      }`}
-                      title="View Album Art"
-                    >
-                      <Disc className="w-3 h-3" />
-                      <span className={stagePlayerSize === 'sm' ? 'hidden sm:inline text-[11px]' : 'text-xs'}>Art</span>
-                    </button>
+                    )}
                   </div>
 
-                  {/* Size Adjuster Buttons (S, M, L) */}
-                  <div
-                    className="flex items-center bg-black/50 p-0.5 rounded-xl border border-white/10"
-                    title="Adjust player size & right positioning"
-                  >
-                    <button
-                      onClick={() => handleStageSizeChange('sm')}
-                      className={`px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
-                        stagePlayerSize === 'sm'
-                          ? 'bg-cyan-500 text-black shadow-sm font-black'
-                          : 'text-white/50 hover:text-white'
-                      }`}
-                      title="Compact (Smaller & further right)"
-                      aria-label="Set player size to small"
-                    >
-                      S
-                    </button>
-                    <button
-                      onClick={() => handleStageSizeChange('md')}
-                      className={`px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
-                        stagePlayerSize === 'md'
-                          ? 'bg-cyan-500 text-black shadow-sm font-black'
-                          : 'text-white/50 hover:text-white'
-                      }`}
-                      title="Medium player size"
-                      aria-label="Set player size to medium"
-                    >
-                      M
-                    </button>
-                    <button
-                      onClick={() => handleStageSizeChange('lg')}
-                      className={`px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
-                        stagePlayerSize === 'lg'
-                          ? 'bg-cyan-500 text-black shadow-sm font-black'
-                          : 'text-white/50 hover:text-white'
-                      }`}
-                      title="Large expanded player size"
-                      aria-label="Set player size to large"
-                    >
-                      L
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Main Visual Display Area */}
-              <div className="relative w-full mb-3.5 z-10">
-                {/* VIDEO MODE: Real interactive video player for YouTube & Suno */}
-                <div className={stageMode === 'video' ? 'block' : 'hidden'}>
-                  <ShowcaseVideoPlayer
-                    track={showcaseTrack}
-                    isPlaying={isPlaying && currentTrack?.id === showcaseTrack.id}
-                    onPlay={(track) => {
-                      if (currentTrack?.id === track.id) {
-                        setIsPlaying(true);
-                      } else {
-                        handlePlayTrack(track);
-                      }
-                    }}
-                    onPause={() => setIsPlaying(false)}
-                    onEnded={() => {
-                      const list = activePlaylistForAudioPlayer;
-                      const idx = list.findIndex((t) => t.id === showcaseTrack.id);
-                      if (idx !== -1 && idx < list.length - 1) {
-                        handlePlayTrack(list[idx + 1]);
-                      } else if (list.length > 0) {
-                        handlePlayTrack(list[0]);
-                      }
-                    }}
-                    isDarkMode={isDarkMode}
-                    size={stagePlayerSize}
-                    volume={masterVolume}
-                    isMuted={isMasterMuted}
-                    onTimeUpdate={handleTimeUpdate}
-                    seekTarget={seekTarget}
-                    onSeekHandled={() => setSeekTarget(null)}
-                  />
-                </div>
-
-                {/* LYRICS MODE: Formatted Full Song Lyrics */}
-                {stageMode === 'lyrics' && (
-                  <div className="w-full p-3.5 rounded-2xl border border-white/10 bg-neutral-900/80 backdrop-blur-md shadow-xl">
-                    <LyricsViewer
-                      lyrics={getTrackLyrics(showcaseTrack)}
+                  {/* Track Info */}
+                  <div className="text-center w-full z-10">
+                    <h2
+                      className={`${
+                        stagePlayerSize === 'sm' ? 'text-base' : 'text-lg'
+                      } font-bold tracking-tight truncate`}
                       title={showcaseTrack.title}
-                      artist={showcaseTrack.artist}
-                      isDarkMode={isDarkMode}
-                      maxHeight="max-h-[440px]"
-                    />
-                  </div>
-                )}
+                    >
+                      {showcaseTrack.title}
+                    </h2>
+                    <p
+                      className={`text-xs mt-0.5 mb-3 ${
+                        isDarkMode ? 'text-white/60' : 'text-neutral-500'
+                      }`}
+                    >
+                      {showcaseTrack.artist}
+                      <span aria-hidden="true"> · </span>
+                      <span className="font-mono tabular-nums text-cyan-600 dark:text-cyan-400">
+                        #{showcaseTrack.index.toString().padStart(2, '0')}
+                      </span>
+                    </p>
 
-                {/* ARTWORK MODE: Full Artwork Box with Pulsing Glow & Watermark */}
-                {stageMode === 'artwork' && (
-                  <div className="relative w-full aspect-square group">
-                    <div className="absolute inset-0 bg-cyan-500/20 blur-[50px] rounded-full animate-pulse pointer-events-none" />
-                    <div className="relative z-10 w-full h-full bg-gradient-to-br from-neutral-800 to-black border border-white/20 rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center">
-                      <img
-                        src={showcaseTrack.thumbnail}
-                        alt={showcaseTrack.title}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
+                    {/* Canvas Frequency Visualizer */}
+                    <div className="mb-3.5">
+                      <FrequencyVisualizer
+                        isPlaying={isPlaying && currentTrack?.id === showcaseTrack.id}
+                        isDarkMode={isDarkMode}
+                        barCount={stagePlayerSize === 'sm' ? 28 : 38}
+                        height={stagePlayerSize === 'sm' ? 42 : 52}
                       />
-                      <div className="absolute bottom-3 right-3 text-2xl font-black text-white/25 font-mono tracking-widest pointer-events-none drop-shadow-md">
-                        D-LY
-                      </div>
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <button
-                          onClick={() => {
-                            if (currentTrack?.id === showcaseTrack.id) {
-                              setIsPlaying(!isPlaying);
-                            } else {
-                              handlePlayTrack(showcaseTrack);
-                            }
-                          }}
-                          className="w-14 h-14 rounded-full bg-cyan-400 text-black flex items-center justify-center shadow-xl hover:scale-105 transition-transform"
-                          aria-label="Toggle playback"
-                        >
-                          {isPlaying && currentTrack?.id === showcaseTrack.id ? (
-                            <Pause className="w-6 h-6 fill-current" />
-                          ) : (
-                            <Play className="w-6 h-6 fill-current translate-x-0.5" />
-                          )}
-                        </button>
-                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleFavorite(showcaseTrack.id, getTrackSource(showcaseTrack))
+                        }
+                        className={`p-2 rounded-lg border transition-colors ${
+                          isFavorite(showcaseTrack.id, getTrackSource(showcaseTrack))
+                            ? 'bg-rose-500/15 border-rose-400/50 text-rose-500'
+                            : isDarkMode
+                            ? 'bg-white/5 border-white/10 text-white/75 hover:text-rose-400'
+                            : 'bg-neutral-100 border-neutral-200 text-neutral-600 hover:text-rose-600'
+                        }`}
+                        title="Toggle Favorite"
+                        aria-label="Toggle Favorite"
+                      >
+                        <Heart
+                          className={`w-4 h-4 ${
+                            isFavorite(showcaseTrack.id, getTrackSource(showcaseTrack))
+                              ? 'fill-current'
+                              : ''
+                          }`}
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setLyricsTrack(showcaseTrack)}
+                        className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Lyrics</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSharingTrack(showcaseTrack)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                          isDarkMode
+                            ? 'bg-white/5 border-white/10 text-white/85 hover:bg-white/10'
+                            : 'bg-neutral-100 border-neutral-200 text-neutral-700 hover:bg-neutral-200'
+                        }`}
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Share</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDetailedTrack(showcaseTrack)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                          isDarkMode
+                            ? 'bg-white/5 border-white/10 text-white/85 hover:bg-white/10'
+                            : 'bg-neutral-100 border-neutral-200 text-neutral-700 hover:bg-neutral-200'
+                        }`}
+                      >
+                        <Music className="w-3.5 h-3.5 text-cyan-500" />
+                        <span>Story</span>
+                      </button>
                     </div>
                   </div>
-                )}
-              </div>
-
-              {/* Track Title, Artist, & Metadata */}
-              <div className="text-center w-full z-10">
-                <h2
-                  className={`${
-                    stagePlayerSize === 'sm' ? 'text-base font-extrabold' : 'text-xl font-black'
-                  } mb-1 tracking-tight truncate hover:text-cyan-400 transition-colors`}
-                  title={showcaseTrack.title}
-                >
-                  {showcaseTrack.title}
-                </h2>
-                <p className={`text-cyan-400 ${stagePlayerSize === 'sm' ? 'text-[10px]' : 'text-xs'} font-bold tracking-widest uppercase mb-2.5`}>
-                  {isPlaying && currentTrack?.id === showcaseTrack.id ? 'Now Playing' : 'Selected Track'} • #{showcaseTrack.index.toString().padStart(2, '0')}
-                </p>
-
-                {/* Equalizer Bars */}
-                <div className={`flex gap-1 justify-center items-end ${stagePlayerSize === 'sm' ? 'h-5 mb-3' : 'h-7 mb-4'}`}>
-                  <div className={`w-1 bg-cyan-500 rounded-full ${isPlaying && currentTrack?.id === showcaseTrack.id ? 'h-[60%] animate-eq-1' : 'h-[25%]'}`} />
-                  <div className={`w-1 bg-cyan-500 rounded-full ${isPlaying && currentTrack?.id === showcaseTrack.id ? 'h-[90%] animate-eq-2' : 'h-[40%]'}`} />
-                  <div className={`w-1 bg-cyan-500 rounded-full ${isPlaying && currentTrack?.id === showcaseTrack.id ? 'h-[40%] animate-eq-3' : 'h-[20%]'}`} />
-                  <div className={`w-1 bg-cyan-500 rounded-full ${isPlaying && currentTrack?.id === showcaseTrack.id ? 'h-[70%] animate-eq-4' : 'h-[35%]'}`} />
-                  <div className={`w-1 bg-cyan-500 rounded-full ${isPlaying && currentTrack?.id === showcaseTrack.id ? 'h-[30%] animate-eq-2' : 'h-[15%]'}`} />
                 </div>
+              </aside>
+            )}
+          </div>
 
-                {/* Action Buttons: Full Lyrics, Share, Story */}
-                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-                  <button
-                    onClick={() => setLyricsTrack(showcaseTrack)}
-                    className={`px-3 py-1.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black ${
-                      stagePlayerSize === 'sm' ? 'text-[11px]' : 'text-xs'
-                    } font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-cyan-500/20 transition-all active:scale-95`}
-                    title="View Full Lyrics in Modal"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Lyrics</span>
-                  </button>
-
-                  <button
-                    onClick={() => setSharingTrack(showcaseTrack)}
-                    className={`px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10 ${
-                      stagePlayerSize === 'sm' ? 'text-[11px]' : 'text-xs'
-                    } font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all`}
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>Share</span>
-                  </button>
-
-                  <button
-                    onClick={() => setDetailedTrack(showcaseTrack)}
-                    className={`px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 text-white border border-white/10 ${
-                      stagePlayerSize === 'sm' ? 'text-[11px]' : 'text-xs'
-                    } font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all`}
-                  >
-                    <Music className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Story</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </aside>
-        );
-      })()}
-        </div>
-
-        {/* Rich Artist & Social Footer */}
-        <SocialFooter isDarkMode={isDarkMode} />
-      </main>
-
-      {/* Interactive Sticky Audio Player (kept mounted for uninterrupted cross-tab playback; hidden when viewing other tabs) */}
-      <div className={isActiveTab ? 'block' : 'hidden'}>
-        <AudioPlayer
-          currentTrack={currentTrack}
-          playlist={activePlaylistForAudioPlayer}
-          allPlaylists={{
-            youtube: filteredAndSortedTracks.length > 0 ? filteredAndSortedTracks : TRACKS,
-            suno: sunoTracksAsStandard,
-          }}
-          onSwitchPlaylist={(type) => {
-            setActivePage(type);
-            if (type === 'suno' && SUNO_TRACKS.length > 0) {
-              handlePlaySunoTrack(SUNO_TRACKS[0]);
-            } else if (type === 'youtube' && TRACKS.length > 0) {
-              handlePlayTrack(TRACKS[0]);
-            }
-          }}
-          currentPlaylistType={currentTrack?.isSuno ? 'suno' : 'youtube'}
-          onTrackChange={(track) => {
-            setHasInteracted(true);
-            setCurrentTrack(track);
-            setIsPlaying(true);
-            setPlaybackTime(0);
-            setPlaybackDuration(track.durationSeconds || 0);
-            if (track.isSuno) {
-              const st = SUNO_TRACKS.find((s) => s.id === track.id);
-              if (st) {
-                setCurrentSunoTrack(st);
-                setIsSunoPlaying(true);
-              }
-            } else {
-              setIsSunoPlaying(false);
-            }
-          }}
-          onOpenShare={(track) => setSharingTrack(track)}
-          onOpenLyrics={(track) => setLyricsTrack(track)}
-          disableInternalPlayback={isDesktopXL}
-          externalCurrentTime={playbackTime}
-          externalDuration={playbackDuration}
-          onSeekTo={handleSeekTo}
-          onVolumeChange={handleVolumeChange}
-          externalVolume={masterVolume}
-          externalIsMuted={isMasterMuted}
-          isDarkMode={isDarkMode}
-          isPlaying={isPlaying}
-          setIsPlaying={(playing) => {
-            if (playing) setHasInteracted(true);
-            setIsPlaying(playing);
-            if (currentTrack?.isSuno) {
-              setIsSunoPlaying(playing);
-            }
-          }}
-        />
+          <SocialFooter isDarkMode={isDarkMode} />
+        </main>
       </div>
 
-      {/* Social Media Sharing Modal for Every Song */}
+      {/* Persistent Sticky Bottom Audio Player */}
+      <AudioPlayer
+        currentTrack={currentTrack}
+        playlist={activePlaylistForAudioPlayer}
+        allPlaylists={{
+          youtube: filteredAndSortedTracks.length > 0 ? filteredAndSortedTracks : TRACKS,
+          suno: sunoTracksAsStandard,
+          sunoUnedited: sunoUneditedTracksAsStandard,
+        }}
+        onSwitchPlaylist={(type) => {
+          handleSelectPage(type);
+          if (type === 'suno' && sunoCatalog.hitsTracks.length > 0) {
+            handlePlaySunoTrack(sunoCatalog.hitsTracks[0], 'suno');
+          } else if (type === 'suno-unedited' && sunoCatalog.uneditedTracks.length > 0) {
+            handlePlaySunoTrack(sunoCatalog.uneditedTracks[0], 'suno-unedited');
+          } else if (type === 'youtube' && TRACKS.length > 0) {
+            activateTrack(TRACKS[0]);
+          }
+        }}
+        currentPlaylistType={
+          currentTrack?.isSuno
+            ? currentTrack.sunoPlaylistKey === 'suno-unedited'
+              ? 'suno-unedited'
+              : 'suno'
+            : 'youtube'
+        }
+        onTrackChange={activateTrack}
+        onOpenShare={(track) => setSharingTrack(track)}
+        onOpenLyrics={(track) => setLyricsTrack(track)}
+        disableInternalPlayback={isDesktopXL || isFocusOpen}
+        externalCurrentTime={playbackTime}
+        externalDuration={playbackDuration}
+        onSeekTo={handleSeekTo}
+        onVolumeChange={handleVolumeChange}
+        externalVolume={masterVolume}
+        externalIsMuted={isMasterMuted}
+        onTimeUpdate={handleTimeUpdate}
+        isFavorite={isCurrentFavorite}
+        onToggleFavorite={
+          currentTrack
+            ? () => toggleFavorite(currentTrack.id, getTrackSource(currentTrack))
+            : undefined
+        }
+        onOpenFocus={() => setIsFocusOpen(true)}
+        isDarkMode={isDarkMode}
+        isPlaying={isPlaying}
+        setIsPlaying={setIsPlaying}
+      />
+
+      {/* Fullscreen Focus View */}
+      <FullscreenFocusView
+        isOpen={isFocusOpen}
+        track={showcaseTrack}
+        isPlaying={isPlaying && currentTrack?.id === showcaseTrack?.id}
+        isDarkMode={isDarkMode}
+        isFavorite={
+          showcaseTrack
+            ? isFavorite(showcaseTrack.id, getTrackSource(showcaseTrack))
+            : false
+        }
+        volume={masterVolume}
+        isMuted={isMasterMuted}
+        currentTime={playbackTime}
+        duration={playbackDuration || showcaseTrack?.durationSeconds || 180}
+        seekTarget={seekTarget}
+        onSeekHandled={() => setSeekTarget(null)}
+        onSeekTo={handleSeekTo}
+        onTimeUpdate={handleTimeUpdate}
+        onTogglePlay={() => setIsPlaying((prev) => !prev)}
+        onPrev={handlePrevInActivePlaylist}
+        onNext={handleNextInActivePlaylist}
+        onEnded={handleNextInActivePlaylist}
+        onToggleFavorite={() => {
+          if (showcaseTrack) {
+            toggleFavorite(showcaseTrack.id, getTrackSource(showcaseTrack));
+          }
+        }}
+        onShare={() => {
+          if (showcaseTrack) setSharingTrack(showcaseTrack);
+        }}
+        onVolumeChange={handleVolumeChange}
+        onClose={() => setIsFocusOpen(false)}
+      />
+
+      {/* Share Modal */}
       <ShareModal
         track={sharingTrack}
         isOpen={!!sharingTrack}
@@ -1190,7 +1675,7 @@ export default function App({
         isDarkMode={isDarkMode}
       />
 
-      {/* Dedicated Full Song Lyrics Modal with Suno Lyrics */}
+      {/* Full Song Lyrics Modal */}
       <LyricsModal
         track={lyricsTrack}
         isOpen={!!lyricsTrack}

@@ -1,11 +1,13 @@
 import React from 'react';
 import { SunoTrack } from '../types';
-import { Play, Pause } from 'lucide-react';
+import { Play, Pause, Heart, FileText, Share2 } from 'lucide-react';
 
 interface SunoTrackCardProps {
   track: SunoTrack;
   isPlaying: boolean;
   isCurrentTrack: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: (track: SunoTrack) => void;
   onPlay: (track: SunoTrack) => void;
   onOpenLyrics?: (track: SunoTrack) => void;
   onOpenEmbed?: (track: SunoTrack) => void;
@@ -17,7 +19,11 @@ export const SunoTrackCard: React.FC<SunoTrackCardProps> = ({
   track,
   isPlaying,
   isCurrentTrack,
+  isFavorite = false,
+  onToggleFavorite,
   onPlay,
+  onOpenLyrics,
+  onOpenShare,
   isDarkMode,
 }) => {
   return (
@@ -92,23 +98,76 @@ export const SunoTrackCard: React.FC<SunoTrackCardProps> = ({
         )}
       </div>
 
-      {/* Card Content Area - Just the Track Name */}
-      <div 
+      {/* Card Content Area */}
+      <div
         onClick={() => onPlay(track)}
-        className="p-3.5 sm:p-4 cursor-pointer"
+        className="p-3.5 cursor-pointer flex items-center justify-between gap-2"
       >
-        <h3
-          className={`font-bold text-sm sm:text-base leading-snug line-clamp-1 transition-colors ${
-            isCurrentTrack
-              ? isDarkMode ? 'text-cyan-400' : 'text-cyan-600'
-              : isDarkMode
-              ? 'text-white hover:text-cyan-400'
-              : 'text-neutral-900 hover:text-cyan-600'
-          }`}
-          title={track.title}
-        >
-          {track.title}
-        </h3>
+        <div className="min-w-0">
+          <h3
+            className={`font-semibold text-sm leading-snug line-clamp-1 transition-colors ${
+              isCurrentTrack
+                ? isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
+                : isDarkMode
+                ? 'text-white hover:text-cyan-400'
+                : 'text-neutral-900 hover:text-cyan-700'
+            }`}
+            title={track.title}
+          >
+            {track.title}
+          </h3>
+          <p className="text-xs font-mono tabular-nums text-neutral-500 dark:text-neutral-400 mt-0.5">
+            #{track.index}
+            <span aria-hidden="true"> · </span>
+            {track.durationFormatted}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite(track);
+              }}
+              className={`p-1.5 rounded-lg transition-colors ${
+                isFavorite
+                  ? 'text-rose-500'
+                  : 'text-neutral-400 hover:text-rose-500 hover:bg-neutral-100 dark:hover:bg-white/10'
+              }`}
+              aria-label={isFavorite ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`}
+            >
+              <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
+            </button>
+          )}
+          {onOpenLyrics && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenLyrics(track);
+              }}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
+              aria-label={`Lyrics for ${track.title}`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {onOpenShare && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenShare(track);
+              }}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
+              aria-label={`Share ${track.title}`}
+            >
+              <Share2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

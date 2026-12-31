@@ -290,6 +290,19 @@
   animation: eqBar5 0.75s ease-in-out infinite;
 }
 
+@keyframes kenBurnsZoom {
+  0%, 100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(0, -1.5%, 0);
+  }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsZoom 18s ease-in-out infinite;
+}
+
 /* Ensure the main portfolio header stays frozen above all sub-headers */
 header#portfolio-main-header {
   position: sticky;
@@ -297,18 +310,27 @@ header#portfolio-main-header {
   z-index: 40;
 }
 
-/* Ensure the DomInNATEly music sub-header stays frozen directly UNDER the main portfolio header */
+/* Ensure the DomInNATEly music sub-header stays frozen directly UNDER the main portfolio header on desktop */
 header#main-header,
 .music-gallery-wrapper header#main-header {
   position: sticky;
   top: var(--portfolio-header-height, 65px);
-  z-index: 30;
+  z-index: 25;
+}
+
+@media (min-width: 1024px) {
+  header#music-sub-header,
+  .music-gallery-wrapper header#music-sub-header {
+    position: sticky;
+    top: var(--portfolio-header-height, 65px);
+    z-index: 25;
+  }
 }
 
 /* Ensure sticky desktop player in music gallery sticks below both frozen headers */
 #immersive-now-playing-stage-container {
   position: sticky;
-  top: calc(var(--portfolio-header-height, 65px) + 5.5rem);
+  top: calc(var(--portfolio-header-height, 65px) + 5rem);
 }
 
 /* Print optimization for CV / Resume */
