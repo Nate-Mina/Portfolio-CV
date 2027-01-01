@@ -109,7 +109,7 @@
   --ink: #f1f5f9;
   --ink-body: #cbd5e1;
   --ink-muted: #94a3b8;
-  --ink-subtle: #64748b;
+  --ink-subtle: #7d8ba1;
   --accent: #10b981;
   --accent-soft: rgba(16, 185, 129, 0.14);
   --accent-ink: #34d399;
@@ -153,7 +153,7 @@
   --ink: #f4f4f5;
   --ink-body: #d4d4d8;
   --ink-muted: #a1a1aa;
-  --ink-subtle: #71717a;
+  --ink-subtle: #8a8a95;
   --accent: #38bdf8;
   --accent-soft: rgba(56, 189, 248, 0.14);
   --accent-ink: #7dd3fc;
@@ -175,7 +175,7 @@
   --ink: #f1f5f9;
   --ink-body: #cbd5e1;
   --ink-muted: #94a3b8;
-  --ink-subtle: #64748b;
+  --ink-subtle: #7d8ba1;
   --accent: #14b8a6;
   --accent-soft: rgba(20, 184, 166, 0.14);
   --accent-ink: #5eead4;
@@ -202,6 +202,17 @@
   --accent-soft: rgba(34, 197, 94, 0.14);
   --accent-ink: #4ade80;
   --card-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer utilities {
@@ -333,15 +344,85 @@ header#main-header,
   top: calc(var(--portfolio-header-height, 65px) + 5rem);
 }
 
-/* Print optimization for CV / Resume */
+/* Print optimization: force a high-contrast, readable document
+   regardless of the active theme, and hide interactive chrome. */
 @media print {
+  :root,
+  [data-theme],
+  [data-theme-id] {
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --surface-elevated: #ffffff;
+    --surface-inset: #ffffff;
+    --surface-deep: #ffffff;
+    --header-bg: #ffffff;
+    --ink: #0f172a;
+    --ink-body: #1e293b;
+    --ink-muted: #334155;
+    --ink-subtle: #475569;
+    --accent: #0b6b5b;
+    --accent-ink: #0b6b5b;
+    --edge: #cbd5e1;
+    --edge-subtle: #e2e8f0;
+    --edge-strong: #94a3b8;
+  }
+
   header#portfolio-main-header,
   footer,
-  .promo-banner-preserve {
+  nav,
+  button,
+  [role='dialog'],
+  .promo-banner-preserve,
+  .no-print {
     display: none !important;
   }
+
   body {
     background: #ffffff !important;
     color: #0f172a !important;
+    font-size: 11pt;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    background-image: none !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+
+  a {
+    color: #0b5fff !important;
+    text-decoration: underline !important;
+  }
+
+  img,
+  svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  p,
+  li,
+  blockquote {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .surface-card,
+  figure,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

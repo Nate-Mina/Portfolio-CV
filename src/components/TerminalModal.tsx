@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
 import { Terminal as TerminalIcon, X, Maximize2, Minimize2, Play, Gamepad2 } from 'lucide-react';
 import { profileData } from '../data/profileData';
 import { exportCvPdf } from '../utils/exportPdfCv';
+import { useModalA11y } from '../hooks/useModalA11y';
 
 const DosGorillaGame = lazy(() =>
   import('./DosGorillaGame').then((m) => ({ default: m.DosGorillaGame }))
@@ -44,6 +45,10 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose, a
   const [isExpanded, setIsExpanded] = useState(false);
   const [isGorillaGameActive, setIsGorillaGameActive] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useModalA11y({ isOpen, onClose, contentRef: dialogRef, initialFocusRef: inputRef });
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -218,6 +223,11 @@ plugins:
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Terminal emulator"
+        tabIndex={-1}
         className={`relative w-full ${
           isExpanded || isGorillaGameActive ? 'max-w-5xl h-[88vh]' : 'max-w-2xl h-[550px]'
         } rounded-xl border border-edge-strong bg-surface-inset shadow-2xl flex flex-col overflow-hidden transition-all duration-200`}
@@ -225,7 +235,12 @@ plugins:
         {/* Terminal Window Header */}
         <div className="flex items-center justify-between bg-surface px-4 py-2.5 border-b border-edge">
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-rose-500/80 cursor-pointer" onClick={onClose} />
+            <button
+              type="button"
+              aria-label="Close terminal"
+              onClick={onClose}
+              className="w-3 h-3 rounded-full bg-rose-500/80 cursor-pointer border-0 p-0"
+            />
             <div className="w-3 h-3 rounded-full bg-amber-500/80" />
             <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
             <span className="ml-2 text-xs font-mono text-ink-muted flex items-center gap-1.5">
@@ -320,6 +335,7 @@ plugins:
             <form onSubmit={handleCommand} className="flex items-center gap-2 p-3 bg-surface border-t border-edge">
               <span className="text-emerald-700 dark:text-emerald-400 font-bold text-xs font-mono">$</span>
               <input
+                ref={inputRef}
                 type="text"
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}

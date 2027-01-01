@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { handleImageError } from '../utils/imageUtils';
+import { useModalA11y } from '../hooks/useModalA11y';
 import {
   X,
   ChevronLeft,
@@ -31,6 +32,9 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalA11y({ isOpen, onClose, contentRef: dialogRef });
 
   const handleNext = useCallback(() => {
     if (photos.length === 0) return;
@@ -71,17 +75,15 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isOpen) return;
-      if (e.key === 'Escape') {
-        onClose();
-      } else if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft') {
         handlePrev();
       } else if (e.key === 'ArrowRight') {
         handleNext();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, handlePrev, handleNext]);
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, handlePrev, handleNext]);
 
   if (!isOpen || photos.length === 0) return null;
 
@@ -95,7 +97,14 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-4 md:p-6 overflow-hidden animate-fadeIn">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Profile gallery"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-4 md:p-6 overflow-hidden animate-fadeIn"
+    >
       {/* Top Bar Controls */}
       <div className="flex items-center justify-between border-b border-edge pb-3 gap-3">
         <div className="flex items-center gap-3">
@@ -119,6 +128,8 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
           {/* Auto-play slideshow button */}
           <button
             type="button"
+            aria-label={isPlaying ? 'Pause autoplay' : 'Start autoplay'}
+            aria-pressed={isPlaying}
             onClick={() => setIsPlaying(!isPlaying)}
             className={`px-3 py-1.5 rounded-xl text-xs font-mono font-medium flex items-center gap-1.5 transition-all border ${
               isPlaying
@@ -221,6 +232,8 @@ export const PhotoCarouselModal: React.FC<PhotoCarouselModalProps> = ({
               key={photo.id}
               type="button"
               onClick={() => setCurrentIndex(index)}
+              aria-label={`Show photo ${index + 1} of ${photos.length}: ${photo.title}`}
+              aria-current={isActive ? 'true' : undefined}
               className={`relative shrink-0 rounded-xl overflow-hidden border-2 transition-all ${
                 isActive
                   ? 'border-emerald-500 ring-2 ring-emerald-500/30 scale-105'
